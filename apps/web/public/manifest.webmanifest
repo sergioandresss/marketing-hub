@@ -1,0 +1,10 @@
+{
+  "name": "MarketingHub AI — Portal de Agencias y Clientes",
+  "short_name": "MarketingHub",
+  "description": "Plataforma Web y App para gestionar campañas, aprobaciones de contenido y leads de marketing.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "lang": "es"
+}

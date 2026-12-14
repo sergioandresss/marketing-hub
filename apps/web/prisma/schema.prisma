@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Agencia (Tenant principal - RN-01)
+model Agency {
+  id           String     @id @default(cuid())
+  name         String
+  slug         String     @unique
+  plan         String     @default("PRO") // STARTER, PRO, AGENCY_MAX
+  primaryColor String     @default("#6366f1")
+  createdAt    DateTime   @default(now())
+  clients      Client[]
+  users        User[]
+  leads        Lead[]
+  campaigns    Campaign[]
+}
+
+// Cliente de la agencia (RN-02)
+model Client {
+  id          String     @id @default(cuid())
+  agencyId    String
+  agency      Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name        String
+  industry    String
+  brandTone   String     @default("Cercano, profesional y claro")
+  channels    String     @default("Instagram, TikTok, Meta Ads")
+  createdAt   DateTime   @default(now())
+  users       User[]
+  campaigns   Campaign[]
+}
+
+// Usuarios con roles (RBAC)
+model User {
+  id        String    @id @default(cuid())
+  agencyId  String
+  agency    Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  clientId  String?
+  client    Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  name      String
+  email     String    @unique
+  role      String    @default("TEAM") // AGENCY_ADMIN, TEAM, CLIENT
+  createdAt DateTime  @default(now())
+  comments  Comment[]
+}
+
+// Campaña de marketing
+model Campaign {
+  id        String         @id @default(cuid())
+  agencyId  String
+  agency    Agency         @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  clientId  String
+  client    Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title     String
+  objective String
+  month     String
+  reach     Int            @default(0)
+  clicks    Int            @default(0)
+  leadsGen  Int            @default(0)
+  createdAt DateTime       @default(now())
+  pieces    ContentPiece[]
+}
+
+// Pieza de contenido con flujo de aprobación (RN-04, RN-05, RN-07)
+model ContentPiece {
+  id            String    @id @default(cuid())
+  campaignId    String
+  campaign      Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  title         String
+  channel       String    // Instagram, TikTok, LinkedIn, Meta Ads
+  format        String    // Reel, Carrusel, Post, Anuncio
+  copyText      String
+  scheduledDate String
+  status        String    @default("EN_REVISION") // BORRADOR, EN_REVISION, CAMBIOS_SOLICITADOS, APROBADO, PUBLICADO
+  revisionRound Int       @default(1)
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  comments      Comment[]
+}
+
+// Comentarios contextuales por pieza (RN-06)
+model Comment {
+  id        String       @id @default(cuid())
+  pieceId   String
+  piece     ContentPiece @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime     @default(now())
+}
+
+// Leads captados desde la Landing / Cotizador (RN-11)
+model Lead {
+  id        String   @id @default(cuid())
+  agencyId  String
+  agency    Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  name      String
+  email     String
+  company   String
+  service   String
+  budget    String
+  message   String
+  status    String   @default("NUEVO") // NUEVO, CONTACTADO, CERRADO
+  createdAt DateTime @default(now())
+}
