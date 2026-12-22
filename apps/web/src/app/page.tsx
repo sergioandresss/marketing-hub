@@ -1,5 +1,5 @@
-import MarketingHubApp from "@/components/MarketingHubApp";
+import LandingPublica from "@/components/LandingPublica";
 
 export default function HomePage() {
-  return <MarketingHubApp />;
+  return <LandingPublica />;
 }

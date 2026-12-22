@@ -1,185 +1,119 @@
 import { prisma } from "./prisma";
 
+let seedPromise: Promise<void> | null = null;
+
 /**
- * Inicializa datos de demostración en español la primera vez que se consulta la base de datos.
+ * Carga datos iniciales una única vez usando un lock en memoria para evitar duplicados.
  */
 export async function ensureDemoData() {
-  const existing = await prisma.agency.findFirst();
-  if (existing) return existing;
+  if (seedPromise) {
+    return seedPromise;
+  }
 
-  const agency = await prisma.agency.create({
-    data: {
-      name: "Pulso Digital Studio",
-      slug: "pulso-digital",
-      plan: "PRO",
-      primaryColor: "#6366f1",
-    },
-  });
+  seedPromise = (async () => {
+    await prisma.configSitio.upsert({
+      where: { id: "main" },
+      update: {},
+      create: { id: "main" },
+    });
 
-  const client1 = await prisma.client.create({
-    data: {
-      agencyId: agency.id,
-      name: "Café Altura",
-      industry: "Gastronomía & Cafetería",
-      brandTone: "Cálido, cercano, amante del café de especialidad",
-      channels: "Instagram, TikTok, Meta Ads",
-    },
-  });
+    const count = await prisma.cliente.count();
+    if (count > 0) return;
 
-  const client2 = await prisma.client.create({
-    data: {
-      agencyId: agency.id,
-      name: "Clínica Sonrisa",
-      industry: "Salud & Estética Dental",
-      brandTone: "Profesional, confiable y educativo",
-      channels: "Instagram, Google Ads, LinkedIn",
-    },
-  });
-
-  const adminUser = await prisma.user.create({
-    data: {
-      agencyId: agency.id,
-      name: "Camila Rojas (Directora)",
-      email: "camila@pulsodigital.cl",
-      role: "AGENCY_ADMIN",
-    },
-  });
-
-  const clientUser = await prisma.user.create({
-    data: {
-      agencyId: agency.id,
-      clientId: client1.id,
-      name: "Martín Vega (Café Altura)",
-      email: "martin@cafealtura.cl",
-      role: "CLIENT",
-    },
-  });
-
-  const campaign1 = await prisma.campaign.create({
-    data: {
-      agencyId: agency.id,
-      clientId: client1.id,
-      title: "Lanzamiento Menú Verano",
-      objective: "Tráfico a tienda y pedidos por WhatsApp",
-      month: "Diciembre 2026",
-      reach: 42800,
-      clicks: 1940,
-      leadsGen: 138,
-    },
-  });
-
-  const campaign2 = await prisma.campaign.create({
-    data: {
-      agencyId: agency.id,
-      clientId: client2.id,
-      title: "Campaña Blanqueamiento 2x1",
-      objective: "Generación de citas agendadas",
-      month: "Diciembre 2026",
-      reach: 28500,
-      clicks: 1120,
-      leadsGen: 64,
-    },
-  });
-
-  const piece1 = await prisma.contentPiece.create({
-    data: {
-      campaignId: campaign1.id,
-      title: "Reel Cold Brew con Naranja",
-      channel: "Instagram",
-      format: "Reel",
-      copyText:
-        "¿Calor en la ciudad? ☀️ Prueba nuestro nuevo Cold Brew cítrico preparado en frío por 18 horas. Pídelo hoy con 20% off mostrando este Reel.",
-      scheduledDate: "2026-12-16",
-      status: "EN_REVISION",
-      revisionRound: 1,
-      version: 1,
-    },
-  });
-
-  await prisma.contentPiece.create({
-    data: {
-      campaignId: campaign1.id,
-      title: "Carrusel Origen del Grano",
-      channel: "Instagram",
-      format: "Carrusel",
-      copyText:
-        "Del productor directo a tu taza ☕✨ Desliza para conocer las notas de cacao y avellana de nuestra cosecha de temporada.",
-      scheduledDate: "2026-12-18",
-      status: "APROBADO",
-      revisionRound: 1,
-      version: 1,
-    },
-  });
-
-  const piece3 = await prisma.contentPiece.create({
-    data: {
-      campaignId: campaign1.id,
-      title: "Anuncio Promo Brunch Fin de Semana",
-      channel: "Meta Ads",
-      format: "Anuncio",
-      copyText:
-        "Reserva tu mesa este sábado y domingo antes de las 11:00 y llévate el segundo cappuccino gratis.",
-      scheduledDate: "2026-12-19",
-      status: "CAMBIOS_SOLICITADOS",
-      revisionRound: 2,
-      version: 2,
-    },
-  });
-
-  await prisma.contentPiece.create({
-    data: {
-      campaignId: campaign2.id,
-      title: "Video Mitos del Blanqueamiento",
-      channel: "TikTok",
-      format: "Reel",
-      copyText:
-        "¿El blanqueamiento dental daña el esmalte? 🦷 Te respondemos en 30 segundos junto a nuestro equipo de especialistas.",
-      scheduledDate: "2026-12-17",
-      status: "EN_REVISION",
-      revisionRound: 1,
-      version: 1,
-    },
-  });
-
-  await prisma.comment.createMany({
-    data: [
-      {
-        pieceId: piece1.id,
-        authorId: adminUser.id,
-        body: "Hola Martín, te dejamos la primera propuesta del Reel de verano. ¿Qué te parece el copy?",
+    const cafe = await prisma.cliente.create({
+      data: {
+        nombre: "Café Altura",
+        rubro: "Cafetería de especialidad",
+        activo: true,
       },
-      {
-        pieceId: piece3.id,
-        authorId: clientUser.id,
-        body: "Me gusta la idea, pero cambiemos el horario a 'antes de las 12:00' para que alcance más gente.",
-      },
-    ],
-  });
+    });
 
-  await prisma.lead.createMany({
-    data: [
-      {
-        agencyId: agency.id,
-        name: "Valentina Soto",
-        email: "valentina@fitstudio.cl",
-        company: "FitStudio Centro",
-        service: "Gestión de Redes + Meta Ads",
-        budget: "$500 - $1.000 USD/mes",
-        message: "Buscamos aumentar inscripciones mensuales para enero.",
-        status: "NUEVO",
+    const clinica = await prisma.cliente.create({
+      data: {
+        nombre: "Clínica Sonrisa",
+        rubro: "Salud & Estética Dental",
+        activo: true,
       },
-      {
-        agencyId: agency.id,
-        name: "Rodrigo Díaz",
-        email: "rdiaz@inmobiliariasur.cl",
-        company: "Inmobiliaria Sur",
-        service: "Campañas de Leads + Portal",
-        budget: "$1.000+ USD/mes",
-        message: "Necesitamos orden para aprobar piezas de 3 proyectos distintos.",
-        status: "CONTACTADO",
-      },
-    ],
-  });
+    });
 
-  return agency;
+    await prisma.publicacion.createMany({
+      data: [
+        {
+          clienteId: cafe.id,
+          titulo: "Reel Cold Brew con Naranja",
+          canal: "Instagram",
+          formato: "Reel",
+          mediaUrl:
+            "https://images.unsplash.com/photo-1461023058943-07fcbe16d735?auto=format&fit=crop&w=900&q=80",
+          copy: "¿Calor en la ciudad? Prueba nuestro nuevo Cold Brew cítrico preparado en frío por 18 horas.",
+          fecha: "2026-12-16",
+          estado: "POR_REVISAR",
+          comentario: "",
+        },
+        {
+          clienteId: cafe.id,
+          titulo: "Carrusel Origen del Grano",
+          canal: "Instagram",
+          formato: "Carrusel",
+          mediaUrl:
+            "https://images.unsplash.com/photo-1511920170033-f8396924c348?auto=format&fit=crop&w=900&q=80",
+          copy: "Del productor directo a tu taza. Desliza para conocer nuestra cosecha de temporada.",
+          fecha: "2026-12-18",
+          estado: "APROBADO",
+          comentario: "Excelente tono y fotos, ¡listo para publicar!",
+        },
+        {
+          clienteId: cafe.id,
+          titulo: "Anuncio Brunch Fin de Semana",
+          canal: "Meta Ads",
+          formato: "Anuncio",
+          mediaUrl:
+            "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=900&q=80",
+          copy: "Reserva tu mesa este sábado antes de las 11:00 y llévate el segundo cappuccino gratis.",
+          fecha: "2026-12-19",
+          estado: "CAMBIOS",
+          comentario: "Cambiemos el horario a 'antes de las 12:00' para que alcance más gente.",
+        },
+        {
+          clienteId: clinica.id,
+          titulo: "Video Mitos del Blanqueamiento",
+          canal: "TikTok",
+          formato: "Reel",
+          mediaUrl:
+            "https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=900&q=80",
+          copy: "¿El blanqueamiento dental daña el esmalte? Te respondemos en 30 segundos.",
+          fecha: "2026-12-17",
+          estado: "POR_REVISAR",
+          comentario: "",
+        },
+      ],
+    });
+
+    await prisma.lead.createMany({
+      data: [
+        {
+          nombre: "Valentina Soto",
+          email: "valentina@fitstudio.cl",
+          empresa: "FitStudio Centro",
+          servicio: "Redes Sociales + Meta Ads",
+          mensaje: "Buscamos aumentar inscripciones mensuales para enero.",
+          estado: "NUEVO",
+        },
+        {
+          nombre: "Rodrigo Díaz",
+          email: "rdiaz@inmobiliariasur.cl",
+          empresa: "Inmobiliaria Sur",
+          servicio: "Estrategia Digital",
+          mensaje: "Queremos ordenar nuestras campañas de lanzamiento.",
+          estado: "CONTACTADO",
+        },
+      ],
+    });
+  })();
+
+  try {
+    await seedPromise;
+  } finally {
+    seedPromise = null;
+  }
 }

@@ -4,43 +4,33 @@ import { ensureDemoData } from "@/lib/seed";
 
 export async function GET() {
   try {
-    const agency = await ensureDemoData();
+    await ensureDemoData();
 
-    const [clients, campaigns, leads, users] = await Promise.all([
-      prisma.client.findMany({
-        where: { agencyId: agency.id },
-        orderBy: { createdAt: "asc" },
+    const [clientes, publicaciones, leads, documentos, config] = await Promise.all([
+      prisma.cliente.findMany({ orderBy: { creadoEn: "asc" } }),
+      prisma.publicacion.findMany({
+        include: { cliente: true },
+        orderBy: { fecha: "asc" },
       }),
-      prisma.campaign.findMany({
-        where: { agencyId: agency.id },
-        include: {
-          client: true,
-          pieces: {
-            include: {
-              comments: {
-                include: { author: true },
-                orderBy: { createdAt: "asc" },
-              },
-            },
-            orderBy: { scheduledDate: "asc" },
-          },
-        },
-        orderBy: { createdAt: "desc" },
+      prisma.lead.findMany({ orderBy: { creadoEn: "desc" } }),
+      prisma.documento.findMany({
+        include: { cliente: true },
+        orderBy: { creadoEn: "desc" },
       }),
-      prisma.lead.findMany({
-        where: { agencyId: agency.id },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.user.findMany({
-        where: { agencyId: agency.id },
-      }),
+      prisma.configSitio.findUnique({ where: { id: "main" } }),
     ]);
 
-    return NextResponse.json({ agency, clients, campaigns, leads, users });
+    return NextResponse.json({
+      clientes,
+      publicaciones,
+      leads,
+      documentos,
+      config,
+    });
   } catch (error) {
-    console.error("Error cargando datos del hub:", error);
+    console.error("Error cargando datos:", error);
     return NextResponse.json(
-      { error: "No se pudieron cargar los datos de la plataforma" },
+      { error: "No se pudieron cargar los datos" },
       { status: 500 }
     );
   }

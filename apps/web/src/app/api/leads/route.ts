@@ -1,30 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ensureDemoData } from "@/lib/seed";
 
 export async function POST(request: NextRequest) {
   try {
-    const agency = await ensureDemoData();
     const body = await request.json();
-    const { name, email, company, service, budget, message } = body;
+    const { nombre, email, empresa, servicio, mensaje } = body;
 
-    if (!name || !email || !company || !service) {
+    if (!nombre || !email || !empresa || !servicio) {
       return NextResponse.json(
-        { error: "Nombre, correo, empresa y servicio son obligatorios" },
+        { error: "Nombre, correo, empresa y servicio son obligatorios." },
         { status: 400 }
       );
     }
 
     const lead = await prisma.lead.create({
       data: {
-        agencyId: agency.id,
-        name,
+        nombre,
         email,
-        company,
-        service,
-        budget: budget || "Por definir",
-        message: message || "",
-        status: "NUEVO",
+        empresa,
+        servicio,
+        mensaje: mensaje || "",
+        estado: "NUEVO",
       },
     });
 
@@ -32,7 +28,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Error guardando lead:", error);
     return NextResponse.json(
-      { error: "No se pudo registrar el prospecto" },
+      { error: "No se pudo enviar tu solicitud." },
       { status: 500 }
     );
   }

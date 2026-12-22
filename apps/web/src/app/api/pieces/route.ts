@@ -4,37 +4,34 @@ import { prisma } from "@/lib/prisma";
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { campaignId, title, channel, format, copyText, scheduledDate } = body;
+    const { clienteId, titulo, canal, formato, mediaUrl, copy, fecha } = body;
 
-    if (!campaignId || !title || !channel || !format || !copyText || !scheduledDate) {
+    if (!clienteId || !titulo || !canal || !formato || !copy || !fecha) {
       return NextResponse.json(
-        { error: "Todos los campos de la pieza son obligatorios" },
+        { error: "Completa todos los campos obligatorios de la publicación." },
         { status: 400 }
       );
     }
 
-    const piece = await prisma.contentPiece.create({
+    const pub = await prisma.publicacion.create({
       data: {
-        campaignId,
-        title,
-        channel,
-        format,
-        copyText,
-        scheduledDate,
-        status: "EN_REVISION",
-        revisionRound: 1,
-        version: 1,
+        clienteId,
+        titulo,
+        canal,
+        formato,
+        mediaUrl: mediaUrl?.trim() || "",
+        copy,
+        fecha,
+        estado: "POR_REVISAR",
       },
-      include: {
-        comments: { include: { author: true } },
-      },
+      include: { cliente: true },
     });
 
-    return NextResponse.json(piece, { status: 201 });
+    return NextResponse.json(pub, { status: 201 });
   } catch (error) {
-    console.error("Error creando pieza:", error);
+    console.error("Error creando publicación:", error);
     return NextResponse.json(
-      { error: "No se pudo crear la pieza de contenido" },
+      { error: "No se pudo crear la publicación." },
       { status: 500 }
     );
   }

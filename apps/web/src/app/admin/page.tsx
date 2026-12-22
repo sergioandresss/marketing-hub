@@ -1,0 +1,908 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Check,
+  Edit3,
+  FileText,
+  Globe,
+  Lock,
+  PauseCircle,
+  PlayCircle,
+  Plus,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
+
+type Cliente = {
+  id: string;
+  nombre: string;
+  rubro: string;
+  activo: boolean;
+};
+
+type Publicacion = {
+  id: string;
+  clienteId: string;
+  cliente: Cliente;
+  titulo: string;
+  canal: string;
+  formato: string;
+  mediaUrl: string;
+  copy: string;
+  fecha: string;
+  estado: string;
+  comentario: string;
+};
+
+type Lead = {
+  id: string;
+  nombre: string;
+  email: string;
+  empresa: string;
+  servicio: string;
+  mensaje: string;
+  estado: string;
+};
+
+type Documento = {
+  id: string;
+  clienteId: string | null;
+  cliente: Cliente | null;
+  titulo: string;
+  tipo: string;
+  archivoUrl: string;
+  creadoEn: string;
+};
+
+type ConfigSitio = {
+  marcaNombre: string;
+  subtituloHero: string;
+  notaPapel: string;
+  metrica1Valor: string;
+  metrica1Texto: string;
+  metrica2Valor: string;
+  metrica2Texto: string;
+  metrica3Valor: string;
+  metrica3Texto: string;
+};
+
+type AdminTab = "clientes" | "publicaciones" | "documentos" | "textos" | "leads";
+
+export default function AdminPanelPage() {
+  const [autenticado, setAutenticado] = useState(false);
+  const [pin, setPin] = useState("");
+  const [errorLogin, setErrorLogin] = useState("");
+  const [tab, setTab] = useState<AdminTab>("clientes");
+  const [loading, setLoading] = useState(true);
+  const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(
+    null
+  );
+
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [publicaciones, setPublicaciones] = useState<Publicacion[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [documentos, setDocumentos] = useState<Documento[]>([]);
+  const [config, setConfig] = useState<ConfigSitio>({
+    marcaNombre: "Pulso",
+    subtituloHero: "",
+    notaPapel: "",
+    metrica1Valor: "50+",
+    metrica1Texto: "Marcas apoyadas",
+    metrica2Valor: "3M+",
+    metrica2Texto: "Audiencia alcanzada",
+    metrica3Valor: "98%",
+    metrica3Texto: "Clientes satisfechos",
+  });
+
+  // Nuevo cliente
+  const [nuevoCliente, setNuevoCliente] = useState({ nombre: "", rubro: "" });
+
+  // Editar publicación
+  const [editPubId, setEditPubId] = useState<string | null>(null);
+  const [editPubData, setEditPubData] = useState({
+    titulo: "",
+    copy: "",
+    fecha: "",
+    canal: "Instagram",
+    mediaUrl: "",
+  });
+
+  // Subir documento
+  const [docForm, setDocForm] = useState({
+    titulo: "",
+    tipo: "Contrato",
+    clienteId: "GENERAL",
+    externalUrl: "",
+  });
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [subiendoDoc, setSubiendoDoc] = useState(false);
+
+  async function cargarTodo() {
+    try {
+      const res = await fetch("/api/hub", { cache: "no-store" });
+      const json = await res.json();
+      setClientes(json.clientes ?? []);
+      setPublicaciones(json.publicaciones ?? []);
+      setLeads(json.leads ?? []);
+      setDocumentos(json.documentos ?? []);
+      if (json.config) setConfig(json.config);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (autenticado) cargarTodo();
+  }, [autenticado]);
+
+  function entrarConPin(e: React.FormEvent) {
+    e.preventDefault();
+    if (pin.trim() === "1234") {
+      setErrorLogin("");
+      setAutenticado(true);
+    } else {
+      setErrorLogin("Código incorrecto. Para la demo usa 1234.");
+    }
+  }
+
+  function notificar(tipo: "ok" | "error", texto: string) {
+    setAviso({ tipo, texto });
+  }
+
+  // --- CLIENTES (CREAR, PAUSAR POR PAGO, ELIMINAR) ---
+  async function crearCliente(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/clients", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(nuevoCliente),
+    });
+    if (!res.ok) return notificar("error", "No se pudo crear el cliente.");
+    setNuevoCliente({ nombre: "", rubro: "" });
+    notificar("ok", "Cliente creado correctamente.");
+    await cargarTodo();
+  }
+
+  async function toggleActivoCliente(c: Cliente) {
+    const res = await fetch(`/api/clients/${c.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ activo: !c.activo }),
+    });
+    if (!res.ok) return notificar("error", "Error cambiando estado del cliente.");
+    notificar(
+      "ok",
+      c.activo
+        ? `Cliente "${c.nombre}" pausado (acceso bloqueado hasta regularizar pago).`
+        : `Cliente "${c.nombre}" reactivado.`
+    );
+    await cargarTodo();
+  }
+
+  async function eliminarCliente(c: Cliente) {
+    if (!confirm(`¿Eliminar a "${c.nombre}" y todas sus publicaciones/documentos?`))
+      return;
+    const res = await fetch(`/api/clients/${c.id}`, { method: "DELETE" });
+    if (!res.ok) return notificar("error", "No se pudo eliminar el cliente.");
+    notificar("ok", `Cliente "${c.nombre}" eliminado.`);
+    await cargarTodo();
+  }
+
+  // --- PUBLICACIONES (EDITAR TEXTO, BORRAR) ---
+  function iniciarEdicionPub(p: Publicacion) {
+    setEditPubId(p.id);
+    setEditPubData({
+      titulo: p.titulo,
+      copy: p.copy,
+      fecha: p.fecha,
+      canal: p.canal,
+      mediaUrl: p.mediaUrl,
+    });
+  }
+
+  async function guardarEdicionPub(id: string) {
+    const res = await fetch(`/api/pieces/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(editPubData),
+    });
+    if (!res.ok) return notificar("error", "No se pudo guardar la publicación.");
+    setEditPubId(null);
+    notificar("ok", "Publicación actualizada.");
+    await cargarTodo();
+  }
+
+  async function eliminarPub(id: string, titulo: string) {
+    if (!confirm(`¿Eliminar la publicación "${titulo}"?`)) return;
+    const res = await fetch(`/api/pieces/${id}`, { method: "DELETE" });
+    if (!res.ok) return notificar("error", "No se pudo eliminar.");
+    notificar("ok", "Publicación eliminada.");
+    await cargarTodo();
+  }
+
+  // --- DOCUMENTOS (SUBIR ARCHIVO REAL O LINK, ELIMINAR) ---
+  async function subirDocumento(e: React.FormEvent) {
+    e.preventDefault();
+    setSubiendoDoc(true);
+    try {
+      const fd = new FormData();
+      fd.append("titulo", docForm.titulo);
+      fd.append("tipo", docForm.tipo);
+      fd.append("clienteId", docForm.clienteId);
+      fd.append("externalUrl", docForm.externalUrl);
+      if (docFile) fd.append("file", docFile);
+
+      const res = await fetch("/api/documents", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) return notificar("error", json.error || "Error subiendo archivo.");
+
+      setDocForm({ titulo: "", tipo: "Contrato", clienteId: "GENERAL", externalUrl: "" });
+      setDocFile(null);
+      notificar("ok", "Documento subido y guardado.");
+      await cargarTodo();
+    } finally {
+      setSubiendoDoc(false);
+    }
+  }
+
+  async function eliminarDocumento(id: string) {
+    const res = await fetch(`/api/documents/${id}`, { method: "DELETE" });
+    if (!res.ok) return notificar("error", "No se pudo eliminar el documento.");
+    notificar("ok", "Documento eliminado.");
+    await cargarTodo();
+  }
+
+  // --- TEXTOS DE LA WEB (CMS) ---
+  async function guardarTextosWeb(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/site", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config),
+    });
+    if (!res.ok) return notificar("error", "No se pudieron guardar los textos.");
+    notificar("ok", "¡Textos de la página web actualizados en vivo!");
+  }
+
+  // --- LEADS (CAMBIAR ESTADO, ELIMINAR) ---
+  async function cambiarEstadoLead(id: string, estado: string) {
+    const res = await fetch(`/api/leads/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estado }),
+    });
+    if (res.ok) await cargarTodo();
+  }
+
+  async function eliminarLead(id: string) {
+    const res = await fetch(`/api/leads/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      notificar("ok", "Prospecto eliminado.");
+      await cargarTodo();
+    }
+  }
+
+  if (!autenticado) {
+    return (
+      <div className="min-h-screen bg-[#F5F3EE] text-[#111111] flex items-center justify-center p-5">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5E2D9] p-8 shadow-sm space-y-5">
+          <div className="flex items-center justify-between">
+            <Link
+              href="/"
+              className="text-xs font-semibold text-[#555] inline-flex items-center gap-1 hover:text-[#111]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Volver al inicio
+            </Link>
+            <span className="text-xl font-extrabold">
+              Pulso<span className="text-[#9EE000]">.</span>
+            </span>
+          </div>
+
+          <div className="space-y-1">
+            <div className="w-10 h-10 rounded-full bg-[#111111] text-[#D7FF2F] flex items-center justify-center mb-3">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h1 className="text-2xl font-extrabold">Control Total de Agencia</h1>
+            <p className="text-sm text-[#555]">
+              Administra clientes, pagos, textos de la web, publicaciones, documentos y
+              prospectos.
+            </p>
+          </div>
+
+          <form onSubmit={entrarConPin} className="space-y-3">
+            <input
+              type="password"
+              placeholder="Código de agencia (Demo: 1234)"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-4 py-2.5 text-sm"
+            />
+            {errorLogin && (
+              <p className="text-xs text-rose-700 font-medium">{errorLogin}</p>
+            )}
+            <button
+              type="submit"
+              className="w-full py-3 rounded-full bg-[#111111] text-white text-sm font-semibold hover:bg-[#2a2a2a] transition"
+            >
+              Ingresar al Panel
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => setAutenticado(true)}
+            className="w-full py-2.5 rounded-full bg-[#D7FF2F] text-[#111111] text-xs font-bold hover:brightness-95 transition"
+          >
+            Entrar en Modo Demostración (1 clic)
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F5F3EE] text-[#111111]">
+      <div className="bg-[#111111] text-white text-xs py-2 px-4 text-center">
+        Panel Privado de Agencia · Control Total (Clientes, Pagos, Textos, Documentos y
+        Leads)
+      </div>
+
+      <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-[#E5E2D9] sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-[#E5E2D9] inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Ver Web Pública
+            </Link>
+            <h1 className="text-xl font-extrabold">Panel de Agencia</h1>
+          </div>
+
+          <nav className="flex flex-wrap gap-1.5 bg-white p-1 rounded-full border border-[#E5E2D9]">
+            {[
+              { id: "clientes", label: `Clientes (${clientes.length})` },
+              { id: "publicaciones", label: `Publicaciones (${publicaciones.length})` },
+              { id: "documentos", label: `Documentos (${documentos.length})` },
+              { id: "textos", label: "Editar Web" },
+              { id: "leads", label: `Leads (${leads.length})` },
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id as AdminTab)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+                  tab === item.id
+                    ? "bg-[#111111] text-[#D7FF2F]"
+                    : "text-[#444] hover:bg-[#F5F3EE]"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-5 py-8 space-y-6">
+        {aviso && (
+          <div
+            className={`px-4 py-3 rounded-2xl border text-sm font-medium flex items-center justify-between ${
+              aviso.tipo === "ok"
+                ? "bg-[#D7FF2F]/40 border-[#111111]/20 text-[#111111]"
+                : "bg-rose-100 border-rose-300 text-rose-900"
+            }`}
+          >
+            <span>{aviso.texto}</span>
+            <button onClick={() => setAviso(null)} className="text-xs underline">
+              Cerrar
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <p className="text-sm text-[#555]">Cargando panel...</p>
+        ) : (
+          <>
+            {/* 1. CLIENTES Y CONTROL DE PAGOS */}
+            {tab === "clientes" && (
+              <div className="space-y-6">
+                <form
+                  onSubmit={crearCliente}
+                  className="p-6 rounded-3xl bg-white border border-[#E5E2D9] grid sm:grid-cols-3 gap-3 items-center"
+                >
+                  <input
+                    type="text"
+                    placeholder="Nombre del cliente o marca"
+                    value={nuevoCliente.nombre}
+                    onChange={(e) =>
+                      setNuevoCliente({ ...nuevoCliente, nombre: e.target.value })
+                    }
+                    className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Rubro (ej. Gastronomía, Salud)"
+                    value={nuevoCliente.rubro}
+                    onChange={(e) =>
+                      setNuevoCliente({ ...nuevoCliente, rubro: e.target.value })
+                    }
+                    className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="py-2.5 px-4 rounded-full bg-[#111111] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4 text-[#D7FF2F]" />
+                    Agregar cliente
+                  </button>
+                </form>
+
+                <div className="grid gap-3">
+                  {clientes.map((c) => (
+                    <div
+                      key={c.id}
+                      className="p-5 rounded-3xl bg-white border border-[#E5E2D9] flex flex-wrap items-center justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-base">{c.nombre}</h3>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              c.activo
+                                ? "bg-[#D7FF2F] text-[#111]"
+                                : "bg-rose-100 text-rose-800"
+                            }`}
+                          >
+                            {c.activo ? "Activo (al día)" : "Pausado por pago"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#555]">{c.rubro}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => toggleActivoCliente(c)}
+                          className="px-3.5 py-2 rounded-full border border-[#D8D4C8] bg-[#F5F3EE] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EAE6DC]"
+                        >
+                          {c.activo ? (
+                            <>
+                              <PauseCircle className="w-4 h-4 text-rose-700" />
+                              Pausar por impago
+                            </>
+                          ) : (
+                            <>
+                              <PlayCircle className="w-4 h-4 text-emerald-700" />
+                              Reactivar cliente
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          onClick={() => eliminarCliente(c)}
+                          className="px-3.5 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold inline-flex items-center gap-1 hover:bg-rose-100"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Eliminar
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 2. PUBLICACIONES (EDITAR TEXTO / BORRAR) */}
+            {tab === "publicaciones" && (
+              <div className="grid gap-4">
+                {publicaciones.map((p) => (
+                  <div
+                    key={p.id}
+                    className="p-5 rounded-3xl bg-white border border-[#E5E2D9] space-y-3"
+                  >
+                    {editPubId === p.id ? (
+                      <div className="space-y-3">
+                        <div className="grid sm:grid-cols-3 gap-3">
+                          <input
+                            type="text"
+                            value={editPubData.titulo}
+                            onChange={(e) =>
+                              setEditPubData({ ...editPubData, titulo: e.target.value })
+                            }
+                            className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                          />
+                          <input
+                            type="text"
+                            value={editPubData.canal}
+                            onChange={(e) =>
+                              setEditPubData({ ...editPubData, canal: e.target.value })
+                            }
+                            className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                          />
+                          <input
+                            type="date"
+                            value={editPubData.fecha}
+                            onChange={(e) =>
+                              setEditPubData({ ...editPubData, fecha: e.target.value })
+                            }
+                            className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                          />
+                        </div>
+                        <input
+                          type="url"
+                          placeholder="URL imagen/video"
+                          value={editPubData.mediaUrl}
+                          onChange={(e) =>
+                            setEditPubData({ ...editPubData, mediaUrl: e.target.value })
+                          }
+                          className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                        />
+                        <textarea
+                          rows={3}
+                          value={editPubData.copy}
+                          onChange={(e) =>
+                            setEditPubData({ ...editPubData, copy: e.target.value })
+                          }
+                          className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => setEditPubId(null)}
+                            className="px-4 py-2 rounded-full bg-[#EFECE4] text-xs font-semibold"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            onClick={() => guardarEdicionPub(p.id)}
+                            className="px-4 py-2 rounded-full bg-[#111111] text-white text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Check className="w-3.5 h-3.5 text-[#D7FF2F]" />
+                            Guardar cambios
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="space-y-1 max-w-2xl">
+                          <p className="text-xs font-bold text-[#666]">
+                            {p.cliente.nombre} · {p.canal} · {p.fecha} · Estado:{" "}
+                            {p.estado}
+                          </p>
+                          <h3 className="font-bold text-base">{p.titulo}</h3>
+                          <p className="text-sm text-[#333]">{p.copy}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => iniciarEdicionPub(p)}
+                            className="px-3.5 py-2 rounded-full bg-[#F5F3EE] border border-[#D8D4C8] text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Editar texto
+                          </button>
+                          <button
+                            onClick={() => eliminarPub(p.id, p.titulo)}
+                            className="px-3.5 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Borrar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* 3. SUBIR Y GESTIONAR DOCUMENTOS */}
+            {tab === "documentos" && (
+              <div className="space-y-6">
+                <form
+                  onSubmit={subirDocumento}
+                  className="p-6 rounded-3xl bg-white border border-[#E5E2D9] space-y-4"
+                >
+                  <h2 className="font-bold text-lg flex items-center gap-2">
+                    <Upload className="w-5 h-5" />
+                    Subir documento (contrato, propuesta, reporte o brief)
+                  </h2>
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Título del documento"
+                      value={docForm.titulo}
+                      onChange={(e) =>
+                        setDocForm({ ...docForm, titulo: e.target.value })
+                      }
+                      className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                      required
+                    />
+                    <select
+                      value={docForm.tipo}
+                      onChange={(e) =>
+                        setDocForm({ ...docForm, tipo: e.target.value })
+                      }
+                      className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                    >
+                      <option>Contrato</option>
+                      <option>Propuesta</option>
+                      <option>Reporte</option>
+                      <option>Brief</option>
+                    </select>
+                    <select
+                      value={docForm.clienteId}
+                      onChange={(e) =>
+                        setDocForm({ ...docForm, clienteId: e.target.value })
+                      }
+                      className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                    >
+                      <option value="GENERAL">Documento interno (Agencia)</option>
+                      {clientes.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          Cliente: {c.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-3 items-center">
+                    <input
+                      type="file"
+                      onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
+                      className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-xs"
+                    />
+                    <input
+                      type="url"
+                      placeholder="O pega un enlace externo (Drive, PDF, etc.)"
+                      value={docForm.externalUrl}
+                      onChange={(e) =>
+                        setDocForm({ ...docForm, externalUrl: e.target.value })
+                      }
+                      className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={subiendoDoc}
+                    className="px-5 py-2.5 rounded-full bg-[#111111] text-white text-sm font-semibold inline-flex items-center gap-2"
+                  >
+                    <Upload className="w-4 h-4 text-[#D7FF2F]" />
+                    {subiendoDoc ? "Subiendo..." : "Guardar documento"}
+                  </button>
+                </form>
+
+                <div className="grid gap-3">
+                  {documentos.length === 0 ? (
+                    <p className="text-sm text-[#555]">
+                      Aún no has subido documentos.
+                    </p>
+                  ) : (
+                    documentos.map((d) => (
+                      <div
+                        key={d.id}
+                        className="p-4 rounded-2xl bg-white border border-[#E5E2D9] flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-[#F5F3EE] flex items-center justify-center">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <p className="font-bold text-sm">{d.titulo}</p>
+                            <p className="text-xs text-[#555]">
+                              {d.tipo} ·{" "}
+                              {d.cliente ? d.cliente.nombre : "Agencia (General)"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={d.archivoUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3.5 py-1.5 rounded-full bg-[#111111] text-white text-xs font-semibold"
+                          >
+                            Abrir / Descargar
+                          </a>
+                          <button
+                            onClick={() => eliminarDocumento(d.id)}
+                            className="px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold"
+                          >
+                            Eliminar
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 4. EDITAR TEXTOS DE LA PÁGINA WEB */}
+            {tab === "textos" && (
+              <form
+                onSubmit={guardarTextosWeb}
+                className="p-7 rounded-3xl bg-white border border-[#E5E2D9] space-y-4"
+              >
+                <div className="flex items-center gap-2">
+                  <Globe className="w-5 h-5" />
+                  <h2 className="text-lg font-bold">
+                    Editar textos de la página pública (sin tocar código)
+                  </h2>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-semibold text-[#555]">
+                      Nombre de la marca
+                    </label>
+                    <input
+                      type="text"
+                      value={config.marcaNombre}
+                      onChange={(e) =>
+                        setConfig({ ...config, marcaNombre: e.target.value })
+                      }
+                      className="w-full mt-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[#555]">
+                      Nota adhesiva del Hero
+                    </label>
+                    <input
+                      type="text"
+                      value={config.notaPapel}
+                      onChange={(e) =>
+                        setConfig({ ...config, notaPapel: e.target.value })
+                      }
+                      className="w-full mt-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#555]">
+                    Descripción principal del Hero
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={config.subtituloHero}
+                    onChange={(e) =>
+                      setConfig({ ...config, subtituloHero: e.target.value })
+                    }
+                    className="w-full mt-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2 text-sm"
+                  />
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#555]">
+                      Métrica 1 (Valor / Texto)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.metrica1Valor}
+                      onChange={(e) =>
+                        setConfig({ ...config, metrica1Valor: e.target.value })
+                      }
+                      className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={config.metrica1Texto}
+                      onChange={(e) =>
+                        setConfig({ ...config, metrica1Texto: e.target.value })
+                      }
+                      className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#555]">
+                      Métrica 2 (Valor / Texto)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.metrica2Valor}
+                      onChange={(e) =>
+                        setConfig({ ...config, metrica2Valor: e.target.value })
+                      }
+                      className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={config.metrica2Texto}
+                      onChange={(e) =>
+                        setConfig({ ...config, metrica2Texto: e.target.value })
+                      }
+                      className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#555]">
+                      Métrica 3 (Valor / Texto)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.metrica3Valor}
+                      onChange={(e) =>
+                        setConfig({ ...config, metrica3Valor: e.target.value })
+                      }
+                      className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={config.metrica3Texto}
+                      onChange={(e) =>
+                        setConfig({ ...config, metrica3Texto: e.target.value })
+                      }
+                      className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-6 py-3 rounded-full bg-[#111111] text-white text-sm font-semibold inline-flex items-center gap-2"
+                >
+                  <Check className="w-4 h-4 text-[#D7FF2F]" />
+                  Guardar textos en la web
+                </button>
+              </form>
+            )}
+
+            {/* 5. PROSPECTOS / LEADS */}
+            {tab === "leads" && (
+              <div className="grid gap-3">
+                {leads.map((lead) => (
+                  <div
+                    key={lead.id}
+                    className="p-5 rounded-3xl bg-white border border-[#E5E2D9] flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <p className="font-bold text-base flex items-center gap-2">
+                        <Users className="w-4 h-4" />
+                        {lead.nombre}{" "}
+                        <span className="text-[#555] font-normal">— {lead.empresa}</span>
+                      </p>
+                      <p className="text-xs text-[#555]">
+                        {lead.email} · {lead.servicio}
+                      </p>
+                      {lead.mensaje && (
+                        <p className="text-sm text-[#222] pt-1">{lead.mensaje}</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={lead.estado}
+                        onChange={(e) => cambiarEstadoLead(lead.id, e.target.value)}
+                        className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-full px-3 py-1.5 text-xs font-semibold"
+                      >
+                        <option value="NUEVO">NUEVO</option>
+                        <option value="CONTACTADO">CONTACTADO</option>
+                        <option value="CERRADO">CERRADO</option>
+                      </select>
+                      <button
+                        onClick={() => eliminarLead(lead.id)}
+                        className="px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold"
+                      >
+                        Eliminar
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

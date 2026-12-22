@@ -1,21 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "MarketingHub AI | Web & App para Agencias de Marketing",
+  title: "Pulso. | Estrategia, Contenido y Crecimiento Real",
   description:
-    "Centraliza captación de leads, calendario editorial, aprobación de piezas en 1 clic y reportes ejecutivos.",
+    "Estudio de marketing digital y portal de clientes para aprobar contenido y hacer crecer tu marca.",
   manifest: "/manifest.webmanifest",
 };
 
@@ -27,9 +16,16 @@ export default function RootLayout({
   return (
     <html
       lang="es"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className="h-full antialiased scroll-smooth"
+      style={
+        {
+          "--font-sans":
+            'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+          "--font-hand": '"Segoe Print", "Bradley Hand", "Caveat", cursive',
+        } as React.CSSProperties
+      }
     >
-      <body className="min-h-full flex flex-col bg-slate-950 text-slate-100">
+      <body className="min-h-full flex flex-col bg-[#F5F3EE] text-[#111111] font-sans">
         {children}
       </body>
     </html>
