@@ -1,0 +1,219 @@
+import "server-only";
+
+import { createHash, randomBytes } from "crypto";
+import { cookies } from "next/headers";
+import bcrypt from "bcryptjs";
+import type { Agency, User, UserRole } from "@prisma/client";
+import { prisma } from "./prisma";
+
+/**
+ * Capa de autenticación del Paso 2.
+ *
+ * - Contraseñas: bcrypt (cost 12).
+ * - Sesiones: token opaco aleatorio guardado en cookie HttpOnly; en BD solo
+ *   persiste su hash (sha256 + SESSION_SECRET), de modo que una filtración de
+ *   la base de datos no permite reconstruir cookies válidas.
+ * - Revocación instantánea: borrar la fila Session invalida la cookie al momento.
+ */
+
+export const SESSION_COOKIE = "mh_session";
+const SESSION_TTL_DAYS = 30;
+const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+const BCRYPT_COST = 12;
+
+/** Error tipado con el código HTTP que la ruta debe devolver (401 / 403). */
+export class AuthError extends Error {
+  status: 401 | 403;
+  constructor(status: 401 | 403, message: string) {
+    super(message);
+    this.name = "AuthError";
+    this.status = status;
+  }
+}
+
+export type SessionContext = {
+  user: User;
+  agency: Agency;
+};
+
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 16) {
+    throw new Error(
+      "SESSION_SECRET no está definido o es demasiado corto. Configúralo en .env."
+    );
+  }
+  return secret;
+}
+
+/** Deriva el hash que se guarda en BD a partir del token en claro de la cookie. */
+function hashToken(token: string): string {
+  return createHash("sha256")
+    .update(`${token}.${getSessionSecret()}`)
+    .digest("hex");
+}
+
+// --- Contraseñas ---
+
+export function hashPassword(plain: string): Promise<string> {
+  return bcrypt.hash(plain, BCRYPT_COST);
+}
+
+export function verifyPassword(plain: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(plain, hash);
+}
+
+// --- Sesiones ---
+
+/**
+ * Crea una sesión en BD para el usuario y escribe la cookie HttpOnly.
+ * Devuelve el token en claro por si se necesita (no se vuelve a exponer).
+ */
+export async function createSession(userId: string): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+
+  await prisma.session.create({
+    data: { tokenHash: hashToken(token), userId, expiresAt },
+  });
+
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    // Secure solo en producción: permite probar en http://localhost.
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: expiresAt,
+  });
+
+  return token;
+}
+
+/** Revoca la sesión actual (si existe) y limpia la cookie. */
+export async function destroyCurrentSession(): Promise<void> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (token) {
+    await prisma.session
+      .deleteMany({ where: { tokenHash: hashToken(token) } })
+      .catch(() => {});
+  }
+  jar.delete(SESSION_COOKIE);
+}
+
+/** Revoca todas las sesiones de un usuario (logout global / superadmin). */
+export async function revokeAllSessionsForUser(userId: string): Promise<number> {
+  const res = await prisma.session.deleteMany({ where: { userId } });
+  return res.count;
+}
+
+/** Revoca todas las sesiones de todos los usuarios de una agencia. */
+export async function revokeAllSessionsForAgency(
+  agencyId: string
+): Promise<number> {
+  const res = await prisma.session.deleteMany({
+    where: { user: { agencyId } },
+  });
+  return res.count;
+}
+
+/**
+ * Lee y valida la sesión desde la cookie. No lanza: devuelve null si no hay
+ * sesión válida. Borra de forma perezosa las sesiones vencidas.
+ */
+export async function getSessionContext(): Promise<SessionContext | null> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { user: { include: { agency: true } } },
+  });
+
+  if (!session) return null;
+
+  if (session.expiresAt.getTime() <= Date.now()) {
+    await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
+    return null;
+  }
+
+  const { agency, ...user } = session.user;
+  return { user, agency };
+}
+
+// --- Autorización ---
+
+/**
+ * Exige una sesión válida. Lanza AuthError(401) si no hay sesión.
+ */
+export async function requireSession(): Promise<SessionContext> {
+  const ctx = await getSessionContext();
+  if (!ctx) {
+    throw new AuthError(401, "No autenticado. Inicia sesión.");
+  }
+  return ctx;
+}
+
+const SUSPENDED_MSG =
+  "El acceso de esta agencia está pausado o su suscripción venció. Contacta al administrador de la plataforma.";
+
+/**
+ * Kill switch de suscripción / prueba.
+ *
+ * Reglas:
+ * - SUPERADMIN: exento (dueño de la plataforma).
+ * - SUSPENDED o EXPIRED: 403.
+ * - TRIAL sin trialEndsAt, o con trialEndsAt vencido: 403 (se marca EXPIRED).
+ * - ACTIVE, o TRIAL con trialEndsAt futuro: pasa.
+ *
+ * Exige sesión primero (401 si no hay). Devuelve el contexto si todo está OK.
+ */
+export async function requireAgencyActive(): Promise<SessionContext> {
+  const ctx = await requireSession();
+  const { user, agency } = ctx;
+
+  if (user.role === "SUPERADMIN") return ctx;
+
+  if (agency.status === "SUSPENDED" || agency.status === "EXPIRED") {
+    throw new AuthError(403, SUSPENDED_MSG);
+  }
+
+  if (agency.status === "TRIAL") {
+    const vigente =
+      agency.trialEndsAt !== null && agency.trialEndsAt.getTime() > Date.now();
+    if (!vigente) {
+      // Marca perezosa a EXPIRED para reflejar el fin de la prueba.
+      await prisma.agency
+        .update({ where: { id: agency.id }, data: { status: "EXPIRED" } })
+        .catch(() => {});
+      throw new AuthError(403, SUSPENDED_MSG);
+    }
+  }
+
+  return ctx;
+}
+
+/**
+ * Exige que el usuario tenga uno de los roles indicados (además de sesión +
+ * agencia activa). Útil para endpoints de escritura o del panel admin.
+ */
+export async function requireRole(
+  ...roles: UserRole[]
+): Promise<SessionContext> {
+  const ctx = await requireAgencyActive();
+  if (!roles.includes(ctx.user.role)) {
+    throw new AuthError(403, "No tienes permisos para esta acción.");
+  }
+  return ctx;
+}
+
+/** Exige rol SUPERADMIN. Solo exige sesión (no pasa por el kill switch). */
+export async function requireSuperadmin(): Promise<SessionContext> {
+  const ctx = await requireSession();
+  if (ctx.user.role !== "SUPERADMIN") {
+    throw new AuthError(403, "Ruta reservada al administrador de la plataforma.");
+  }
+  return ctx;
+}
