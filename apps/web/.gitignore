@@ -40,3 +40,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+
+# Documentación interna y reglas de negocio (no públicos)
+docs/
+REGLAS_DE_*.md
+*.pdf
+
+# Specs y configuraciones locales de Kiro
+.kiro/
+
+# Variables de entorno y residuos locales
+.env
+.env.*
+*.db
+*.db-journal
