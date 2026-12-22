@@ -9,9 +9,18 @@ datasource db {
 }
 
 enum UserRole {
+  SUPERADMIN
   OWNER
   ADMIN
   MEMBER
+  CLIENT
+}
+
+enum AgencyStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  EXPIRED
 }
 
 enum EstadoPieza {
@@ -36,6 +45,9 @@ enum TipoDocumento {
 model Agency {
   id            String        @id @default(cuid())
   nombre        String
+  status        AgencyStatus  @default(TRIAL)
+  trialEndsAt   DateTime?
+  plan          String?
   creadoEn      DateTime      @default(now())
   usuarios      User[]
   clientes      Cliente[]
@@ -45,28 +57,48 @@ model Agency {
 }
 
 model User {
-  id       String   @id @default(cuid())
-  email    String   @unique
-  nombre   String   @default("")
-  role     UserRole @default(MEMBER)
-  agencyId String
-  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
-  creadoEn DateTime @default(now())
+  id           String    @id @default(cuid())
+  email        String    @unique
+  nombre       String    @default("")
+  passwordHash String
+  role         UserRole  @default(MEMBER)
+  agencyId     String
+  agency       Agency    @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  // Solo para usuarios con rol CLIENT: los limita a ver su propio cliente (RN-02).
+  clienteId    String?
+  cliente      Cliente?  @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  sessions     Session[]
+  creadoEn     DateTime  @default(now())
 
   @@index([agencyId])
+  @@index([clienteId])
+}
+
+// Sesiones persistidas en servidor para poder revocarlas al instante.
+// Guardamos solo el hash del token (no el token en claro) por seguridad.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  creadoEn  DateTime @default(now())
+
+  @@index([userId])
 }
 
 // 1. Clientes de la agencia (con estado de pago/activo)
 model Cliente {
   id            String        @id @default(cuid())
   agencyId      String
-  agency        Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency        Agency        @relation(fields: [agencyId], references: [id], onDelete: Restrict)
   nombre        String
   rubro         String
   activo        Boolean       @default(true) // false si no paga el mes
   creadoEn      DateTime      @default(now())
   publicaciones Publicacion[]
   documentos    Documento[]
+  usuarios      User[]
 
   @@index([agencyId])
 }
@@ -75,7 +107,7 @@ model Cliente {
 model Publicacion {
   id         String      @id @default(cuid())
   agencyId   String
-  agency     Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency     Agency      @relation(fields: [agencyId], references: [id], onDelete: Restrict)
   clienteId  String
   cliente    Cliente     @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   titulo     String
@@ -95,7 +127,7 @@ model Publicacion {
 model Lead {
   id       String     @id @default(cuid())
   agencyId String
-  agency   Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency   Agency     @relation(fields: [agencyId], references: [id], onDelete: Restrict)
   nombre   String
   email    String
   empresa  String
@@ -111,7 +143,7 @@ model Lead {
 model Documento {
   id         String        @id @default(cuid())
   agencyId   String
-  agency     Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency     Agency        @relation(fields: [agencyId], references: [id], onDelete: Restrict)
   clienteId  String?
   cliente    Cliente?      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   titulo     String
