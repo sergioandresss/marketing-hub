@@ -10,6 +10,20 @@ import { AgencyStatus, Prisma } from "@prisma/client";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const AGENCY_SELECT = {
+  id: true,
+  nombre: true,
+  status: true,
+  trialEndsAt: true,
+  plan: true,
+  portalName: true,
+  logoUrl: true,
+  primaryColor: true,
+  secondaryColor: true,
+  creadoEn: true,
+  _count: { select: { usuarios: true, clientes: true } },
+} satisfies Prisma.AgencySelect;
+
 /**
  * PATCH /api/superadmin/agencies/:id
  * Acciones (campo "action"):
@@ -93,6 +107,21 @@ export async function PATCH(
       if (body?.nombre !== undefined) data.nombre = String(body.nombre).trim();
       if (body?.plan !== undefined)
         data.plan = body.plan ? String(body.plan).trim() : null;
+      // Branding Nivel 1: cadenas vacías se guardan como null (sin branding).
+      if (body?.portalName !== undefined)
+        data.portalName = body.portalName
+          ? String(body.portalName).trim()
+          : null;
+      if (body?.logoUrl !== undefined)
+        data.logoUrl = body.logoUrl ? String(body.logoUrl).trim() : null;
+      if (body?.primaryColor !== undefined)
+        data.primaryColor = body.primaryColor
+          ? String(body.primaryColor).trim()
+          : null;
+      if (body?.secondaryColor !== undefined)
+        data.secondaryColor = body.secondaryColor
+          ? String(body.secondaryColor).trim()
+          : null;
       break;
     }
     default:
@@ -107,27 +136,11 @@ export async function PATCH(
       ? await prisma.agency.update({
           where: { id },
           data,
-          select: {
-            id: true,
-            nombre: true,
-            status: true,
-            trialEndsAt: true,
-            plan: true,
-            creadoEn: true,
-            _count: { select: { usuarios: true, clientes: true } },
-          },
+          select: AGENCY_SELECT,
         })
       : await prisma.agency.findUnique({
           where: { id },
-          select: {
-            id: true,
-            nombre: true,
-            status: true,
-            trialEndsAt: true,
-            plan: true,
-            creadoEn: true,
-            _count: { select: { usuarios: true, clientes: true } },
-          },
+          select: AGENCY_SELECT,
         });
 
   return NextResponse.json({ agency: updated, revokedSessions });

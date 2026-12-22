@@ -48,6 +48,12 @@ model Agency {
   status        AgencyStatus  @default(TRIAL)
   trialEndsAt   DateTime?
   plan          String?
+  // Branding Nivel 1 (opcional por agencia). Si están vacíos, la UI usa el
+  // diseño por defecto.
+  portalName     String?
+  logoUrl        String?
+  primaryColor   String?
+  secondaryColor String?
   creadoEn      DateTime      @default(now())
   usuarios      User[]
   clientes      Cliente[]

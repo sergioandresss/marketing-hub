@@ -30,6 +30,10 @@ export async function GET() {
       status: agency.status,
       trialEndsAt: agency.trialEndsAt,
       plan: agency.plan,
+      portalName: agency.portalName,
+      logoUrl: agency.logoUrl,
+      primaryColor: agency.primaryColor,
+      secondaryColor: agency.secondaryColor,
     },
   });
 }

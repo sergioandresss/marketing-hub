@@ -17,9 +17,12 @@ import {
 } from "lucide-react";
 import {
   BarraSesion,
+  brandStyle,
+  MarcaPortal,
   PantallaBloqueada,
   PantallaCargando,
   useSesion,
+  type SesionAgencia,
   type SesionUsuario,
 } from "@/lib/useSesion";
 
@@ -302,10 +305,14 @@ export default function AdminPanelPage() {
   }
 
   const usuario: SesionUsuario = sesion.user;
+  const agencia: SesionAgencia = sesion.agency;
 
   return (
-    <div className="min-h-screen bg-[#F5F3EE] text-[#111111]">
-      <div className="bg-[#111111] text-white text-xs py-2 px-4 text-center">
+    <div
+      className="min-h-screen bg-[#F5F3EE] text-[#111111]"
+      style={brandStyle(agencia)}
+    >
+      <div className="bg-[var(--brand-primary)] text-white text-xs py-2 px-4 text-center">
         Panel Privado de Agencia · Control Total (Clientes, Pagos, Textos, Documentos y
         Leads)
       </div>
@@ -320,7 +327,7 @@ export default function AdminPanelPage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               Ver Web Pública
             </Link>
-            <h1 className="text-xl font-extrabold">Panel de Agencia</h1>
+            <MarcaPortal agency={agencia} fallback="Panel de Agencia" />
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -337,7 +344,7 @@ export default function AdminPanelPage() {
                   onClick={() => setTab(item.id as AdminTab)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
                     tab === item.id
-                      ? "bg-[#111111] text-[#D7FF2F]"
+                      ? "bg-[var(--brand-primary)] text-[var(--brand-secondary)]"
                       : "text-[#444] hover:bg-[#F5F3EE]"
                   }`}
                 >

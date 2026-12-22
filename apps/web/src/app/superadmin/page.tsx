@@ -7,6 +7,7 @@ import {
   Ban,
   CalendarClock,
   LogOut,
+  Palette,
   PlayCircle,
   Plus,
   RefreshCw,
@@ -22,8 +23,19 @@ type Agency = {
   status: AgencyStatus;
   trialEndsAt: string | null;
   plan: string | null;
+  portalName: string | null;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  secondaryColor: string | null;
   creadoEn: string;
   _count: { usuarios: number; clientes: number };
+};
+
+type BrandingDraft = {
+  portalName: string;
+  logoUrl: string;
+  primaryColor: string;
+  secondaryColor: string;
 };
 
 const STATUS_BADGE: Record<AgencyStatus, string> = {
@@ -68,6 +80,37 @@ export default function SuperadminPage() {
   );
   const [nuevaAgencia, setNuevaAgencia] = useState({ nombre: "", plan: "" });
   const [trabajando, setTrabajando] = useState<string | null>(null);
+  // Edición de branding: agencia abierta + borrador de sus campos.
+  const [brandingAbierto, setBrandingAbierto] = useState<string | null>(null);
+  const [brandingDraft, setBrandingDraft] = useState<BrandingDraft>({
+    portalName: "",
+    logoUrl: "",
+    primaryColor: "",
+    secondaryColor: "",
+  });
+
+  function abrirBranding(a: Agency) {
+    if (brandingAbierto === a.id) {
+      setBrandingAbierto(null);
+      return;
+    }
+    setBrandingAbierto(a.id);
+    setBrandingDraft({
+      portalName: a.portalName ?? "",
+      logoUrl: a.logoUrl ?? "",
+      primaryColor: a.primaryColor ?? "",
+      secondaryColor: a.secondaryColor ?? "",
+    });
+  }
+
+  async function guardarBranding(id: string) {
+    await accion(
+      id,
+      { action: "update", ...brandingDraft },
+      "Branding actualizado."
+    );
+    setBrandingAbierto(null);
+  }
 
   const cargar = useCallback(async () => {
     const res = await fetch("/api/superadmin/agencies", { cache: "no-store" });
@@ -351,7 +394,127 @@ export default function SuperadminPage() {
                     <RefreshCw className="w-4 h-4" />
                     Revocar sesiones
                   </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => abrirBranding(a)}
+                    className="px-3.5 py-2 rounded-full bg-white border border-[#D8D4C8] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Palette className="w-4 h-4" />
+                    Branding
+                  </button>
                 </div>
+
+                {brandingAbierto === a.id && (
+                  <div className="pt-3 border-t border-[#ECE9E0] space-y-3">
+                    <p className="text-xs font-bold text-[#555] inline-flex items-center gap-1.5">
+                      <Palette className="w-3.5 h-3.5" />
+                      Branding del portal (opcional)
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <label className="text-xs font-semibold text-[#555] space-y-1">
+                        Nombre del portal
+                        <input
+                          type="text"
+                          placeholder="Ej. Panel de Mi Marca"
+                          value={brandingDraft.portalName}
+                          onChange={(e) =>
+                            setBrandingDraft({
+                              ...brandingDraft,
+                              portalName: e.target.value,
+                            })
+                          }
+                          className="w-full mt-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm font-normal"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-[#555] space-y-1">
+                        URL del logo
+                        <input
+                          type="url"
+                          placeholder="https://…/logo.png"
+                          value={brandingDraft.logoUrl}
+                          onChange={(e) =>
+                            setBrandingDraft({
+                              ...brandingDraft,
+                              logoUrl: e.target.value,
+                            })
+                          }
+                          className="w-full mt-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm font-normal"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-[#555] space-y-1">
+                        Color primario
+                        <div className="flex items-center gap-2 mt-1">
+                          <input
+                            type="color"
+                            value={brandingDraft.primaryColor || "#111111"}
+                            onChange={(e) =>
+                              setBrandingDraft({
+                                ...brandingDraft,
+                                primaryColor: e.target.value,
+                              })
+                            }
+                            className="h-9 w-12 rounded-lg border border-[#DCD7CA] bg-white"
+                          />
+                          <input
+                            type="text"
+                            placeholder="#111111"
+                            value={brandingDraft.primaryColor}
+                            onChange={(e) =>
+                              setBrandingDraft({
+                                ...brandingDraft,
+                                primaryColor: e.target.value,
+                              })
+                            }
+                            className="flex-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm font-normal"
+                          />
+                        </div>
+                      </label>
+                      <label className="text-xs font-semibold text-[#555] space-y-1">
+                        Color secundario (acento)
+                        <div className="flex items-center gap-2 mt-1">
+                          <input
+                            type="color"
+                            value={brandingDraft.secondaryColor || "#D7FF2F"}
+                            onChange={(e) =>
+                              setBrandingDraft({
+                                ...brandingDraft,
+                                secondaryColor: e.target.value,
+                              })
+                            }
+                            className="h-9 w-12 rounded-lg border border-[#DCD7CA] bg-white"
+                          />
+                          <input
+                            type="text"
+                            placeholder="#D7FF2F"
+                            value={brandingDraft.secondaryColor}
+                            onChange={(e) =>
+                              setBrandingDraft({
+                                ...brandingDraft,
+                                secondaryColor: e.target.value,
+                              })
+                            }
+                            className="flex-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm font-normal"
+                          />
+                        </div>
+                      </label>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        onClick={() => setBrandingAbierto(null)}
+                        className="px-4 py-2 rounded-full bg-[#EFECE4] text-xs font-semibold"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => guardarBranding(a.id)}
+                        className="px-4 py-2 rounded-full bg-[#111111] text-white text-xs font-semibold disabled:opacity-50"
+                      >
+                        Guardar branding
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

@@ -21,7 +21,27 @@ export type SesionAgencia = {
   status: "TRIAL" | "ACTIVE" | "SUSPENDED" | "EXPIRED";
   trialEndsAt: string | null;
   plan: string | null;
+  portalName: string | null;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  secondaryColor: string | null;
 };
+
+/** Colores por defecto del diseño actual (fallback cuando no hay branding). */
+export const BRAND_DEFAULT_PRIMARY = "#111111";
+export const BRAND_DEFAULT_SECONDARY = "#D7FF2F";
+
+/**
+ * Estilo con las variables CSS de marca. Úsalo en el contenedor raíz de la
+ * página para que --brand-primary / --brand-secondary estén disponibles.
+ */
+export function brandStyle(agency: SesionAgencia): React.CSSProperties {
+  return {
+    ["--brand-primary" as string]: agency.primaryColor || BRAND_DEFAULT_PRIMARY,
+    ["--brand-secondary" as string]:
+      agency.secondaryColor || BRAND_DEFAULT_SECONDARY,
+  };
+}
 
 type EstadoSesion =
   | { fase: "cargando" }
@@ -87,6 +107,33 @@ const ROLE_LABEL: Record<Role, string> = {
   MEMBER: "Equipo",
   CLIENT: "Cliente",
 };
+
+/**
+ * Marca del portal: logo (si hay logoUrl) + nombre (portalName con fallback).
+ * Si no hay branding, cae al nombre por defecto que se le pase.
+ */
+export function MarcaPortal({
+  agency,
+  fallback,
+}: {
+  agency: SesionAgencia;
+  fallback: string;
+}) {
+  const nombre = agency.portalName?.trim() || fallback;
+  return (
+    <span className="inline-flex items-center gap-2 min-w-0">
+      {agency.logoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={agency.logoUrl}
+          alt={nombre}
+          className="h-7 w-7 rounded-lg object-contain bg-white border border-[#E5E2D9]"
+        />
+      ) : null}
+      <span className="text-xl font-extrabold truncate">{nombre}</span>
+    </span>
+  );
+}
 
 /** Chip con el usuario/rol activo + botón de cerrar sesión. */
 export function BarraSesion({ user }: { user: SesionUsuario }) {

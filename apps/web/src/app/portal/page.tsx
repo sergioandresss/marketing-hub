@@ -12,9 +12,12 @@ import {
 } from "lucide-react";
 import {
   BarraSesion,
+  brandStyle,
+  MarcaPortal,
   PantallaBloqueada,
   PantallaCargando,
   useSesion,
+  type SesionAgencia,
   type SesionUsuario,
 } from "@/lib/useSesion";
 
@@ -171,10 +174,14 @@ export default function PortalClientesPage() {
   }
 
   const usuario: SesionUsuario = sesion.user;
+  const agencia: SesionAgencia = sesion.agency;
 
   return (
-    <div className="min-h-screen bg-[#F5F3EE] text-[#111111]">
-      <div className="bg-[#111111] text-white text-xs py-2 px-4 text-center">
+    <div
+      className="min-h-screen bg-[#F5F3EE] text-[#111111]"
+      style={brandStyle(agencia)}
+    >
+      <div className="bg-[var(--brand-primary)] text-white text-xs py-2 px-4 text-center">
         Portal Privado de Clientes · Revisa y aprueba tus piezas
       </div>
 
@@ -188,7 +195,7 @@ export default function PortalClientesPage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               Inicio
             </Link>
-            <h1 className="text-xl font-extrabold">Portal de Aprobaciones</h1>
+            <MarcaPortal agency={agencia} fallback="Portal de Aprobaciones" />
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -207,7 +214,7 @@ export default function PortalClientesPage() {
 
             <button
               onClick={() => setShowNuevaPub(!showNuevaPub)}
-              className="px-4 py-2 rounded-full bg-[#111111] text-white text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-[#2a2a2a]"
+              className="px-4 py-2 rounded-full bg-[var(--brand-primary)] text-white text-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-90"
             >
               <Plus className="w-4 h-4" />
               Nueva publicación
@@ -409,9 +416,9 @@ export default function PortalClientesPage() {
                       <div className="flex gap-2">
                         <button
                           onClick={() => revisarPublicacion(pub.id, "APPROVE")}
-                          className="flex-1 py-2 px-3 rounded-full bg-[#111111] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-[#2a2a2a]"
+                          className="flex-1 py-2 px-3 rounded-full bg-[var(--brand-primary)] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90"
                         >
-                          <Check className="w-3.5 h-3.5 text-[#D7FF2F]" />
+                          <Check className="w-3.5 h-3.5 text-[var(--brand-secondary)]" />
                           Aprobar
                         </button>
                         <button
