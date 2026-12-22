@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
-import { getDefaultAgencyId } from "@/lib/agency";
+import { resolveRole } from "@/lib/apiAuth";
 import { TipoDocumento } from "@prisma/client";
 
 const TIPOS_VALIDOS = Object.values(TipoDocumento) as TipoDocumento[];
 
 export async function POST(request: NextRequest) {
+  const auth = await resolveRole("OWNER", "ADMIN", "MEMBER", "SUPERADMIN");
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const formData = await request.formData();
     const titulo = String(formData.get("titulo") || "").trim();
@@ -49,7 +52,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const agencyId = await getDefaultAgencyId();
+    const agencyId = auth.user.agencyId;
+
+    // Si el documento se asocia a un cliente, debe ser de la misma agencia.
+    if (clienteId) {
+      const cliente = await prisma.cliente.findFirst({
+        where: { id: clienteId, agencyId },
+        select: { id: true },
+      });
+      if (!cliente) {
+        return NextResponse.json(
+          { error: "Cliente no encontrado." },
+          { status: 404 }
+        );
+      }
+    }
 
     const doc = await prisma.documento.create({
       data: {

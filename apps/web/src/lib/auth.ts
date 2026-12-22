@@ -21,6 +21,20 @@ const SESSION_TTL_DAYS = 30;
 const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
 const BCRYPT_COST = 12;
 
+/** Días de prueba por defecto para una agencia nueva o que pasa a TRIAL. */
+export const TRIAL_DEFAULT_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Fecha de fin de prueba por defecto: hoy + TRIAL_DEFAULT_DAYS días. */
+export function trialEndFromNow(days: number = TRIAL_DEFAULT_DAYS): Date {
+  return new Date(Date.now() + days * DAY_MS);
+}
+
+/** True si la prueba sigue vigente (tiene fecha y aún no venció). */
+export function trialVigente(trialEndsAt: Date | null): boolean {
+  return trialEndsAt !== null && trialEndsAt.getTime() > Date.now();
+}
+
 /** Error tipado con el código HTTP que la ruta debe devolver (401 / 403). */
 export class AuthError extends Error {
   status: 401 | 403;
@@ -181,9 +195,7 @@ export async function requireAgencyActive(): Promise<SessionContext> {
   }
 
   if (agency.status === "TRIAL") {
-    const vigente =
-      agency.trialEndsAt !== null && agency.trialEndsAt.getTime() > Date.now();
-    if (!vigente) {
+    if (!trialVigente(agency.trialEndsAt)) {
       // Marca perezosa a EXPIRED para reflejar el fin de la prueba.
       await prisma.agency
         .update({ where: { id: agency.id }, data: { status: "EXPIRED" } })

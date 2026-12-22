@@ -65,7 +65,11 @@ function leerCredencial(nombreVar: string): string {
 }
 
 async function seedCuentasDeMiPropiedad() {
-  // La agencia "default" ya existe y está en ACTIVE; la garantizamos por si acaso.
+  // La agencia "default" se deja en ACTIVE para poder usar /admin y /portal sin
+  // tropezar con el kill switch. Desde /superadmin puedes cambiarla a TRIAL
+  // (prueba de 7 días), SUSPENDED o EXPIRED para probar el bloqueo.
+  // Nota: no forzamos el status en cada corrida (update: {}) para no pisar los
+  // cambios que hagas manualmente desde la consola de superadmin.
   const agency = await prisma.agency.upsert({
     where: { id: DEFAULT_AGENCY_ID },
     update: {},

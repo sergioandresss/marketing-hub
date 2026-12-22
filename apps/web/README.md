@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MarketingHub AI — App Web (`apps/web`)
 
-## Getting Started
+Aplicación **Next.js (App Router)** que sirve la landing pública, el portal de clientes (`/portal`), el panel de agencia (`/admin`), la consola de plataforma (`/superadmin`) y la API (`/api/*`). Persistencia con **Prisma** sobre **PostgreSQL (Supabase)** y autenticación propia por sesión.
 
-First, run the development server:
+> La documentación completa (arquitectura, roles, autenticación, roadmap) está en el [README raíz del repositorio](../../README.md).
+
+## Puesta en marcha
+
+Requisitos: Node.js 20+ y una base de datos PostgreSQL.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# Desde apps/web
+npm install
+cp .env.example .env     # completa DATABASE_URL, DIRECT_URL, SESSION_SECRET y SEED_*
+npx prisma migrate dev   # aplica el esquema
+npm run db:seed          # datos y cuentas de prueba (solo desarrollo)
+npm run dev              # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+El login está en `/login`. Según el rol, tras autenticarte se redirige a `/superadmin` (SUPERADMIN), `/admin` (OWNER/ADMIN/MEMBER) o `/portal` (CLIENT).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Variables de entorno
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Define en `.env` (no se versiona), usando `.env.example` como plantilla. **No incluyas credenciales reales.**
 
-## Learn More
+| Variable | Descripción |
+| :--- | :--- |
+| `DATABASE_URL` | PostgreSQL en runtime (Supabase: pooler, puerto `6543`). |
+| `DIRECT_URL` | Conexión directa para migraciones de Prisma (Supabase: puerto `5432`). |
+| `SESSION_SECRET` | Secreto para derivar los tokens de sesión. |
+| `SEED_SUPERADMIN_EMAIL` / `SEED_SUPERADMIN_PASSWORD` | Cuenta `SUPERADMIN` de prueba (solo seed). |
+| `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` | Cuenta `OWNER` de prueba (solo seed). |
+| `SEED_CLIENT_EMAIL` / `SEED_CLIENT_PASSWORD` | Cuenta `CLIENT` de prueba (solo seed). |
 
-To learn more about Next.js, take a look at the following resources:
+Genera el secreto con:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Script | Acción |
+| :--- | :--- |
+| `npm run dev` | Servidor de desarrollo. |
+| `npm run build` / `npm start` | Build y arranque de producción. |
+| `npm run db:seed` | Seed de desarrollo (idempotente; no corre con `NODE_ENV=production`). |
+| `npm run lint` | Linter. |

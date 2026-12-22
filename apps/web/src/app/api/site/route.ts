@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ensureDemoData } from "@/lib/seed";
+import { resolveRole } from "@/lib/apiAuth";
 
+// GET público: la landing muestra estos textos sin requerir sesión.
 export async function GET() {
   try {
     await ensureDemoData();
@@ -13,7 +15,11 @@ export async function GET() {
   }
 }
 
+// PATCH privado: solo roles de administración de la agencia editan los textos.
 export async function PATCH(request: NextRequest) {
+  const auth = await resolveRole("OWNER", "ADMIN", "SUPERADMIN");
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const body = await request.json();
     const updated = await prisma.configSitio.upsert({

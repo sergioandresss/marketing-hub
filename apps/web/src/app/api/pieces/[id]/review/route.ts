@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveAgencyActive } from "@/lib/apiAuth";
 
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await resolveAgencyActive();
+  if (auth instanceof NextResponse) return auth;
+  const { user } = auth;
+
   try {
     const { id } = await context.params;
     const body = await request.json();
@@ -17,6 +22,26 @@ export async function PATCH(
       return NextResponse.json(
         { error: "Escribe un comentario explicando qué cambios necesitas." },
         { status: 400 }
+      );
+    }
+
+    // Aislamiento multi-tenant: la pieza debe ser de la agencia del usuario.
+    const pieza = await prisma.publicacion.findFirst({
+      where: { id, agencyId: user.agencyId },
+      select: { id: true, clienteId: true },
+    });
+    if (!pieza) {
+      return NextResponse.json(
+        { error: "Publicación no encontrada." },
+        { status: 404 }
+      );
+    }
+
+    // Aislamiento entre clientes (RN-02): un CLIENT solo revisa sus piezas.
+    if (user.role === "CLIENT" && user.clienteId !== pieza.clienteId) {
+      return NextResponse.json(
+        { error: "No puedes revisar piezas de otro cliente." },
+        { status: 403 }
       );
     }
 

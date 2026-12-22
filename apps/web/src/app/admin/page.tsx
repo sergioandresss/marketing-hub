@@ -8,7 +8,6 @@ import {
   Edit3,
   FileText,
   Globe,
-  Lock,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -16,6 +15,13 @@ import {
   Upload,
   Users,
 } from "lucide-react";
+import {
+  BarraSesion,
+  PantallaBloqueada,
+  PantallaCargando,
+  useSesion,
+  type SesionUsuario,
+} from "@/lib/useSesion";
 
 type Cliente = {
   id: string;
@@ -73,9 +79,8 @@ type ConfigSitio = {
 type AdminTab = "clientes" | "publicaciones" | "documentos" | "textos" | "leads";
 
 export default function AdminPanelPage() {
-  const [autenticado, setAutenticado] = useState(false);
-  const [pin, setPin] = useState("");
-  const [errorLogin, setErrorLogin] = useState("");
+  const sesion = useSesion("/admin");
+  const [bloqueo, setBloqueo] = useState<string | null>(null);
   const [tab, setTab] = useState<AdminTab>("clientes");
   const [loading, setLoading] = useState(true);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(
@@ -124,6 +129,15 @@ export default function AdminPanelPage() {
   async function cargarTodo() {
     try {
       const res = await fetch("/api/hub", { cache: "no-store" });
+      if (res.status === 403) {
+        const json = await res.json().catch(() => ({}));
+        setBloqueo(json.error || "El acceso de tu cuenta está pausado.");
+        return;
+      }
+      if (res.status === 401) {
+        window.location.assign("/login?next=/admin");
+        return;
+      }
       const json = await res.json();
       setClientes(json.clientes ?? []);
       setPublicaciones(json.publicaciones ?? []);
@@ -136,18 +150,8 @@ export default function AdminPanelPage() {
   }
 
   useEffect(() => {
-    if (autenticado) cargarTodo();
-  }, [autenticado]);
-
-  function entrarConPin(e: React.FormEvent) {
-    e.preventDefault();
-    if (pin.trim() === "1234") {
-      setErrorLogin("");
-      setAutenticado(true);
-    } else {
-      setErrorLogin("Código incorrecto. Para la demo usa 1234.");
-    }
-  }
+    if (sesion.fase === "ok") cargarTodo();
+  }, [sesion.fase]);
 
   function notificar(tipo: "ok" | "error", texto: string) {
     setAviso({ tipo, texto });
@@ -286,64 +290,18 @@ export default function AdminPanelPage() {
     }
   }
 
-  if (!autenticado) {
-    return (
-      <div className="min-h-screen bg-[#F5F3EE] text-[#111111] flex items-center justify-center p-5">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5E2D9] p-8 shadow-sm space-y-5">
-          <div className="flex items-center justify-between">
-            <Link
-              href="/"
-              className="text-xs font-semibold text-[#555] inline-flex items-center gap-1 hover:text-[#111]"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Volver al inicio
-            </Link>
-            <span className="text-xl font-extrabold">
-              Pulso<span className="text-[#9EE000]">.</span>
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            <div className="w-10 h-10 rounded-full bg-[#111111] text-[#D7FF2F] flex items-center justify-center mb-3">
-              <Lock className="w-5 h-5" />
-            </div>
-            <h1 className="text-2xl font-extrabold">Control Total de Agencia</h1>
-            <p className="text-sm text-[#555]">
-              Administra clientes, pagos, textos de la web, publicaciones, documentos y
-              prospectos.
-            </p>
-          </div>
-
-          <form onSubmit={entrarConPin} className="space-y-3">
-            <input
-              type="password"
-              placeholder="Código de agencia (Demo: 1234)"
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-4 py-2.5 text-sm"
-            />
-            {errorLogin && (
-              <p className="text-xs text-rose-700 font-medium">{errorLogin}</p>
-            )}
-            <button
-              type="submit"
-              className="w-full py-3 rounded-full bg-[#111111] text-white text-sm font-semibold hover:bg-[#2a2a2a] transition"
-            >
-              Ingresar al Panel
-            </button>
-          </form>
-
-          <button
-            type="button"
-            onClick={() => setAutenticado(true)}
-            className="w-full py-2.5 rounded-full bg-[#D7FF2F] text-[#111111] text-xs font-bold hover:brightness-95 transition"
-          >
-            Entrar en Modo Demostración (1 clic)
-          </button>
-        </div>
-      </div>
-    );
+  // Bloqueo por suscripción: desde /api/auth/me o desde /api/hub (403).
+  if (sesion.fase === "bloqueada") {
+    return <PantallaBloqueada mensaje={sesion.mensaje} />;
   }
+  if (bloqueo) {
+    return <PantallaBloqueada mensaje={bloqueo} />;
+  }
+  if (sesion.fase === "cargando") {
+    return <PantallaCargando />;
+  }
+
+  const usuario: SesionUsuario = sesion.user;
 
   return (
     <div className="min-h-screen bg-[#F5F3EE] text-[#111111]">
@@ -365,27 +323,30 @@ export default function AdminPanelPage() {
             <h1 className="text-xl font-extrabold">Panel de Agencia</h1>
           </div>
 
-          <nav className="flex flex-wrap gap-1.5 bg-white p-1 rounded-full border border-[#E5E2D9]">
-            {[
-              { id: "clientes", label: `Clientes (${clientes.length})` },
-              { id: "publicaciones", label: `Publicaciones (${publicaciones.length})` },
-              { id: "documentos", label: `Documentos (${documentos.length})` },
-              { id: "textos", label: "Editar Web" },
-              { id: "leads", label: `Leads (${leads.length})` },
-            ].map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id as AdminTab)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
-                  tab === item.id
-                    ? "bg-[#111111] text-[#D7FF2F]"
-                    : "text-[#444] hover:bg-[#F5F3EE]"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
+          <div className="flex flex-wrap items-center gap-3">
+            <nav className="flex flex-wrap gap-1.5 bg-white p-1 rounded-full border border-[#E5E2D9]">
+              {[
+                { id: "clientes", label: `Clientes (${clientes.length})` },
+                { id: "publicaciones", label: `Publicaciones (${publicaciones.length})` },
+                { id: "documentos", label: `Documentos (${documentos.length})` },
+                { id: "textos", label: "Editar Web" },
+                { id: "leads", label: `Leads (${leads.length})` },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id as AdminTab)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+                    tab === item.id
+                      ? "bg-[#111111] text-[#D7FF2F]"
+                      : "text-[#444] hover:bg-[#F5F3EE]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+            <BarraSesion user={usuario} />
+          </div>
         </div>
       </header>
 

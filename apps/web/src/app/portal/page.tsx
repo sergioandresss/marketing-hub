@@ -7,10 +7,16 @@ import {
   Check,
   ExternalLink,
   Image as ImageIcon,
-  Lock,
   MessageSquare,
   Plus,
 } from "lucide-react";
+import {
+  BarraSesion,
+  PantallaBloqueada,
+  PantallaCargando,
+  useSesion,
+  type SesionUsuario,
+} from "@/lib/useSesion";
 
 type Cliente = {
   id: string;
@@ -49,9 +55,8 @@ const ESTADO_INFO: Record<string, { label: string; style: string }> = {
 };
 
 export default function PortalClientesPage() {
-  const [autenticado, setAutenticado] = useState(false);
-  const [pin, setPin] = useState("");
-  const [errorLogin, setErrorLogin] = useState("");
+  const sesion = useSesion("/portal");
+  const [bloqueo, setBloqueo] = useState<string | null>(null);
 
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [publicaciones, setPublicaciones] = useState<Publicacion[]>([]);
@@ -76,6 +81,15 @@ export default function PortalClientesPage() {
   async function cargarDatos() {
     try {
       const res = await fetch("/api/hub", { cache: "no-store" });
+      if (res.status === 403) {
+        const json = await res.json().catch(() => ({}));
+        setBloqueo(json.error || "El acceso de tu cuenta está pausado.");
+        return;
+      }
+      if (res.status === 401) {
+        window.location.assign("/login?next=/portal");
+        return;
+      }
       const json = await res.json();
       setClientes(json.clientes ?? []);
       setPublicaciones(json.publicaciones ?? []);
@@ -88,26 +102,16 @@ export default function PortalClientesPage() {
   }
 
   useEffect(() => {
-    if (autenticado) {
+    if (sesion.fase === "ok") {
       cargarDatos();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autenticado]);
+  }, [sesion.fase]);
 
   const publicacionesFiltradas = useMemo(() => {
     if (selectedClienteId === "ALL") return publicaciones;
     return publicaciones.filter((p) => p.clienteId === selectedClienteId);
   }, [publicaciones, selectedClienteId]);
-
-  function entrarConPin(e: React.FormEvent) {
-    e.preventDefault();
-    if (pin.trim() === "1234") {
-      setErrorLogin("");
-      setAutenticado(true);
-    } else {
-      setErrorLogin("Código incorrecto. Para la demo usa el código 1234.");
-    }
-  }
 
   async function revisarPublicacion(
     id: string,
@@ -155,69 +159,23 @@ export default function PortalClientesPage() {
     await cargarDatos();
   }
 
-  if (!autenticado) {
-    return (
-      <div className="min-h-screen bg-[#F5F3EE] text-[#111111] flex items-center justify-center p-5">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5E2D9] p-8 shadow-sm space-y-5">
-          <div className="flex items-center justify-between">
-            <Link
-              href="/"
-              className="text-xs font-semibold text-[#555] inline-flex items-center gap-1 hover:text-[#111]"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Volver al inicio
-            </Link>
-            <span className="text-xl font-extrabold">
-              Pulso<span className="text-[#9EE000]">.</span>
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            <div className="w-10 h-10 rounded-full bg-[#F5F3EE] flex items-center justify-center mb-3">
-              <Lock className="w-5 h-5" />
-            </div>
-            <h1 className="text-2xl font-extrabold">Portal de Clientes</h1>
-            <p className="text-sm text-[#555]">
-              Área privada para revisar y aprobar tus piezas de contenido.
-            </p>
-          </div>
-
-          <form onSubmit={entrarConPin} className="space-y-3">
-            <input
-              type="password"
-              placeholder="Código de acceso (Demo: 1234)"
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              className="w-full bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-4 py-2.5 text-sm"
-            />
-            {errorLogin && (
-              <p className="text-xs text-rose-700 font-medium">{errorLogin}</p>
-            )}
-            <button
-              type="submit"
-              className="w-full py-3 rounded-full bg-[#111111] text-white text-sm font-semibold hover:bg-[#2a2a2a] transition"
-            >
-              Ingresar al Portal
-            </button>
-          </form>
-
-          <button
-            type="button"
-            onClick={() => setAutenticado(true)}
-            className="w-full py-2.5 rounded-full bg-[#D7FF2F] text-[#111111] text-xs font-bold hover:brightness-95 transition"
-          >
-            Entrar en Modo Demostración (1 clic)
-          </button>
-        </div>
-      </div>
-    );
+  // Bloqueo por suscripción: desde /api/auth/me o desde /api/hub (403).
+  if (sesion.fase === "bloqueada") {
+    return <PantallaBloqueada mensaje={sesion.mensaje} />;
   }
+  if (bloqueo) {
+    return <PantallaBloqueada mensaje={bloqueo} />;
+  }
+  if (sesion.fase === "cargando") {
+    return <PantallaCargando />;
+  }
+
+  const usuario: SesionUsuario = sesion.user;
 
   return (
     <div className="min-h-screen bg-[#F5F3EE] text-[#111111]">
-      {/* Aviso discreto de entorno de demostración */}
       <div className="bg-[#111111] text-white text-xs py-2 px-4 text-center">
-        Entorno de Demostración con Datos Ficticios · Portal Privado de Clientes
+        Portal Privado de Clientes · Revisa y aprueba tus piezas
       </div>
 
       <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-[#E5E2D9] sticky top-0 z-20">
@@ -254,6 +212,8 @@ export default function PortalClientesPage() {
               <Plus className="w-4 h-4" />
               Nueva publicación
             </button>
+
+            <BarraSesion user={usuario} />
           </div>
         </div>
       </header>

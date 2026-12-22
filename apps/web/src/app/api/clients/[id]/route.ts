@@ -1,13 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveRole } from "@/lib/apiAuth";
 
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await resolveRole("OWNER", "ADMIN", "MEMBER", "SUPERADMIN");
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { id } = await context.params;
     const body = await request.json();
+
+    // Aislamiento multi-tenant: solo si el cliente pertenece a la agencia.
+    const existente = await prisma.cliente.findFirst({
+      where: { id, agencyId: auth.user.agencyId },
+      select: { id: true },
+    });
+    if (!existente) {
+      return NextResponse.json(
+        { error: "Cliente no encontrado." },
+        { status: 404 }
+      );
+    }
+
     const updated = await prisma.cliente.update({
       where: { id },
       data: {
@@ -30,8 +47,23 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const auth = await resolveRole("OWNER", "ADMIN", "SUPERADMIN");
+  if (auth instanceof NextResponse) return auth;
+
   try {
     const { id } = await context.params;
+
+    const existente = await prisma.cliente.findFirst({
+      where: { id, agencyId: auth.user.agencyId },
+      select: { id: true },
+    });
+    if (!existente) {
+      return NextResponse.json(
+        { error: "Cliente no encontrado." },
+        { status: 404 }
+      );
+    }
+
     await prisma.cliente.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (error) {

@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getDefaultAgencyId } from "@/lib/agency";
+import { resolveAgencyActive } from "@/lib/apiAuth";
 
 export async function POST(request: NextRequest) {
+  const auth = await resolveAgencyActive();
+  if (auth instanceof NextResponse) return auth;
+  const { user } = auth;
+
   try {
     const body = await request.json();
     const { clienteId, titulo, canal, formato, mediaUrl, copy, fecha } = body;
@@ -22,11 +26,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const agencyId = await getDefaultAgencyId();
+    // Aislamiento multi-tenant: el cliente debe pertenecer a la agencia.
+    const cliente = await prisma.cliente.findFirst({
+      where: { id: clienteId, agencyId: user.agencyId },
+      select: { id: true },
+    });
+    if (!cliente) {
+      return NextResponse.json(
+        { error: "Cliente no encontrado." },
+        { status: 404 }
+      );
+    }
+
+    // Aislamiento entre clientes (RN-02): un usuario CLIENT solo opera sobre su
+    // propio cliente.
+    if (user.role === "CLIENT" && user.clienteId !== clienteId) {
+      return NextResponse.json(
+        { error: "No puedes crear piezas para otro cliente." },
+        { status: 403 }
+      );
+    }
 
     const pub = await prisma.publicacion.create({
       data: {
-        agencyId,
+        agencyId: user.agencyId,
         clienteId,
         titulo,
         canal,
