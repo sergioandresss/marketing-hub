@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getDefaultAgencyId } from "@/lib/agency";
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,8 +14,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const agencyId = await getDefaultAgencyId();
+
     const lead = await prisma.lead.create({
       data: {
+        agencyId,
         nombre,
         email,
         empresa,

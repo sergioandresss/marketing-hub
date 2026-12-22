@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { getDefaultAgencyId } from "@/lib/agency";
+import { TipoDocumento } from "@prisma/client";
+
+const TIPOS_VALIDOS = Object.values(TipoDocumento) as TipoDocumento[];
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,6 +20,13 @@ export async function POST(request: NextRequest) {
     if (!titulo) {
       return NextResponse.json(
         { error: "El título del documento es obligatorio." },
+        { status: 400 }
+      );
+    }
+
+    if (!(TIPOS_VALIDOS as string[]).includes(tipo)) {
+      return NextResponse.json(
+        { error: "Tipo de documento no válido." },
         { status: 400 }
       );
     }
@@ -38,12 +49,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const agencyId = await getDefaultAgencyId();
+
     const doc = await prisma.documento.create({
       data: {
         titulo,
-        tipo,
+        tipo: tipo as TipoDocumento,
         clienteId,
         archivoUrl,
+        agencyId,
       },
       include: { cliente: true },
     });

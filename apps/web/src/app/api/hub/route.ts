@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ensureDemoData } from "@/lib/seed";
 
 export async function GET() {
   try {
-    await ensureDemoData();
-
     const [clientes, publicaciones, leads, documentos, config] = await Promise.all([
       prisma.cliente.findMany({ orderBy: { creadoEn: "asc" } }),
       prisma.publicacion.findMany({

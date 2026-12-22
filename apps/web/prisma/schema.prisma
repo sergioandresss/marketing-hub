@@ -3,58 +3,123 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum EstadoPieza {
+  POR_REVISAR
+  CAMBIOS
+  APROBADO
+}
+
+enum EstadoLead {
+  NUEVO
+  CONTACTADO
+  CERRADO
+}
+
+enum TipoDocumento {
+  Contrato
+  Propuesta
+  Reporte
+  Brief
+}
+
+model Agency {
+  id            String        @id @default(cuid())
+  nombre        String
+  creadoEn      DateTime      @default(now())
+  usuarios      User[]
+  clientes      Cliente[]
+  publicaciones Publicacion[]
+  documentos    Documento[]
+  leads         Lead[]
+}
+
+model User {
+  id       String   @id @default(cuid())
+  email    String   @unique
+  nombre   String   @default("")
+  role     UserRole @default(MEMBER)
+  agencyId String
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  creadoEn DateTime @default(now())
+
+  @@index([agencyId])
 }
 
 // 1. Clientes de la agencia (con estado de pago/activo)
 model Cliente {
   id            String        @id @default(cuid())
+  agencyId      String
+  agency        Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   nombre        String
   rubro         String
   activo        Boolean       @default(true) // false si no paga el mes
   creadoEn      DateTime      @default(now())
   publicaciones Publicacion[]
   documentos    Documento[]
+
+  @@index([agencyId])
 }
 
 // 2. Piezas o publicaciones por aprobar
 model Publicacion {
-  id         String   @id @default(cuid())
+  id         String      @id @default(cuid())
+  agencyId   String
+  agency     Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   clienteId  String
-  cliente    Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  cliente    Cliente     @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   titulo     String
-  canal      String   // Instagram, TikTok, Meta Ads, LinkedIn
-  formato    String   // Reel, Carrusel, Post, Anuncio
-  mediaUrl   String   @default("")
+  canal      String // Instagram, TikTok, Meta Ads, LinkedIn
+  formato    String // Reel, Carrusel, Post, Anuncio
+  mediaUrl   String      @default("")
   copy       String
-  fecha      String
-  estado     String   @default("POR_REVISAR") // POR_REVISAR, CAMBIOS, APROBADO
-  comentario String   @default("")
-  creadoEn   DateTime @default(now())
+  fecha      DateTime
+  estado     EstadoPieza @default(POR_REVISAR)
+  comentario String      @default("")
+  creadoEn   DateTime    @default(now())
+
+  @@index([agencyId])
 }
 
 // 3. Prospectos que llegan desde la web
 model Lead {
-  id       String   @id @default(cuid())
+  id       String     @id @default(cuid())
+  agencyId String
+  agency   Agency     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   nombre   String
   email    String
   empresa  String
   servicio String
-  mensaje  String   @default("")
-  estado   String   @default("NUEVO") // NUEVO, CONTACTADO, CERRADO
-  creadoEn DateTime @default(now())
+  mensaje  String     @default("")
+  estado   EstadoLead @default(NUEVO)
+  creadoEn DateTime   @default(now())
+
+  @@index([agencyId])
 }
 
 // 4. Documentos subidos por la agencia (contratos, propuestas, reportes)
 model Documento {
-  id         String   @id @default(cuid())
+  id         String        @id @default(cuid())
+  agencyId   String
+  agency     Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   clienteId  String?
-  cliente    Cliente? @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  cliente    Cliente?      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
   titulo     String
-  tipo       String   @default("Contrato") // Contrato, Propuesta, Reporte, Brief
+  tipo       TipoDocumento @default(Contrato)
   archivoUrl String
-  creadoEn   DateTime @default(now())
+  creadoEn   DateTime      @default(now())
+
+  @@index([agencyId])
 }
 
 // 5. Textos editables de la página web (para que la agencia cambie textos sin código)

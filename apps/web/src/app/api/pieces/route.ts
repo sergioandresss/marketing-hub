@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getDefaultAgencyId } from "@/lib/agency";
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,15 +14,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const fechaDate = new Date(fecha);
+    if (isNaN(fechaDate.getTime())) {
+      return NextResponse.json(
+        { error: "La fecha de la publicación no es válida." },
+        { status: 400 }
+      );
+    }
+
+    const agencyId = await getDefaultAgencyId();
+
     const pub = await prisma.publicacion.create({
       data: {
+        agencyId,
         clienteId,
         titulo,
         canal,
         formato,
         mediaUrl: mediaUrl?.trim() || "",
         copy,
-        fecha,
+        fecha: fechaDate,
         estado: "POR_REVISAR",
       },
       include: { cliente: true },

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getDefaultAgencyId } from "@/lib/agency";
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,8 +11,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    const agencyId = await getDefaultAgencyId();
     const cliente = await prisma.cliente.create({
-      data: { nombre: nombre.trim(), rubro: rubro.trim(), activo: true },
+      data: { agencyId, nombre: nombre.trim(), rubro: rubro.trim(), activo: true },
     });
     return NextResponse.json(cliente, { status: 201 });
   } catch (error) {
