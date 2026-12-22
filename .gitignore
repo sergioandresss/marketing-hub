@@ -4,3 +4,8 @@ node_modules/
 *.db-journal
 .env
 .env.local
+
+docs/
+REGLAS_DE_*.md
+*.pdf
+.kiro/
