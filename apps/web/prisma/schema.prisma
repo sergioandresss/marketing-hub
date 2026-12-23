@@ -60,6 +60,26 @@ model Agency {
   publicaciones Publicacion[]
   documentos    Documento[]
   leads         Lead[]
+  invitaciones  InvitationToken[]
+}
+
+// Invitaciones de acceso: el invitado define su propia contraseña al aceptar.
+// Guardamos solo el hash del token (no el token en claro) por seguridad.
+model InvitationToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  email     String
+  role      UserRole // OWNER o CLIENT (validado en el endpoint)
+  agencyId  String
+  agency    Agency    @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  clienteId String? // obligatorio cuando role = CLIENT
+  cliente   Cliente?  @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  expiresAt DateTime
+  usedAt    DateTime?
+  creadoEn  DateTime  @default(now())
+
+  @@index([agencyId])
+  @@index([email])
 }
 
 model User {
@@ -105,6 +125,7 @@ model Cliente {
   publicaciones Publicacion[]
   documentos    Documento[]
   usuarios      User[]
+  invitaciones  InvitationToken[]
 
   @@index([agencyId])
 }

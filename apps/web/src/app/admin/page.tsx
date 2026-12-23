@@ -8,6 +8,7 @@ import {
   Edit3,
   FileText,
   Globe,
+  Link2,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -132,6 +133,18 @@ export default function AdminPanelPage() {
     mediaUrl: "",
   });
 
+  // Nueva publicación
+  const [showNuevaPub, setShowNuevaPub] = useState(false);
+  const [nuevaPub, setNuevaPub] = useState({
+    clienteId: "",
+    titulo: "",
+    canal: "Instagram",
+    formato: "Reel",
+    mediaUrl: "",
+    copy: "",
+    fecha: "",
+  });
+
   // Subir documento
   const [docForm, setDocForm] = useState({
     titulo: "",
@@ -141,6 +154,9 @@ export default function AdminPanelPage() {
   });
   const [docFile, setDocFile] = useState<File | null>(null);
   const [subiendoDoc, setSubiendoDoc] = useState(false);
+
+  // Invitaciones (generar enlace de acceso para un cliente)
+  const [invitando, setInvitando] = useState(false);
 
   async function cargarTodo() {
     try {
@@ -160,6 +176,11 @@ export default function AdminPanelPage() {
       setLeads(json.leads ?? []);
       setDocumentos(json.documentos ?? []);
       if (json.config) setConfig(json.config);
+      if (json.clientes?.length > 0) {
+        setNuevaPub((prev) =>
+          prev.clienteId ? prev : { ...prev, clienteId: json.clientes[0].id }
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -287,9 +308,59 @@ export default function AdminPanelPage() {
   async function eliminarPub(id: string, titulo: string) {
     if (!confirm(`¿Eliminar la publicación "${titulo}"?`)) return;
     const res = await fetch(`/api/pieces/${id}`, { method: "DELETE" });
+    if (manejarAuth(res)) return;
     if (!res.ok) return notificar("error", "No se pudo eliminar.");
     notificar("ok", "Publicación eliminada.");
     await cargarTodo();
+  }
+
+  async function crearPublicacion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!nuevaPub.clienteId) {
+      return notificar("error", "Selecciona un cliente.");
+    }
+    const res = await fetch("/api/pieces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(nuevaPub),
+    });
+    if (manejarAuth(res)) return;
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return notificar("error", json.error || "No se pudo crear la publicación.");
+    }
+    setShowNuevaPub(false);
+    setNuevaPub((prev) => ({ ...prev, titulo: "", copy: "", mediaUrl: "" }));
+    notificar("ok", "Publicación creada (estado: Por revisar).");
+    await cargarTodo();
+  }
+
+  // --- INVITACIONES ---
+  async function generarInvitacionCliente(c: Cliente) {
+    const email = prompt(
+      `Correo de la persona que accederá al portal como cliente "${c.nombre}":`
+    );
+    if (!email) return;
+    setInvitando(true);
+    try {
+      const res = await fetch("/api/invitations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, role: "CLIENT", clienteId: c.id }),
+      });
+      if (manejarAuth(res)) return;
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return notificar("error", json.error || "No se pudo generar el enlace.");
+      }
+      await navigator.clipboard.writeText(json.url).catch(() => {});
+      notificar(
+        "ok",
+        "Enlace de acceso copiado al portapapeles (válido 48 h): " + json.url
+      );
+    } finally {
+      setInvitando(false);
+    }
   }
 
   // --- DOCUMENTOS (SUBIR ARCHIVO REAL O LINK, ELIMINAR) ---
@@ -399,12 +470,12 @@ export default function AdminPanelPage() {
         Leads)
       </div>
 
-      <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-[#E5E2D9] sticky top-0 z-20">
+      <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-neutral-200 sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-[#E5E2D9] inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
+              className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-neutral-200 inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Ver Web Pública
@@ -413,7 +484,7 @@ export default function AdminPanelPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <nav className="flex flex-wrap gap-1.5 bg-white p-1 rounded-full border border-[#E5E2D9]">
+            <nav className="flex flex-wrap gap-1.5 bg-white p-1 rounded-full border border-neutral-200">
               {[
                 { id: "clientes", label: `Clientes (${clientes.length})` },
                 { id: "publicaciones", label: `Publicaciones (${publicaciones.length})` },
@@ -442,7 +513,7 @@ export default function AdminPanelPage() {
       <main className="max-w-6xl mx-auto px-5 py-8 space-y-6">
         {aviso && (
           <div
-            className={`px-4 py-3 rounded-2xl border text-sm font-medium flex items-center justify-between ${
+            className={`px-4 py-3 rounded-lg border text-sm font-medium flex items-center justify-between ${
               aviso.tipo === "ok"
                 ? "bg-[#D7FF2F]/40 border-[#111111]/20 text-[#111111]"
                 : "bg-rose-100 border-rose-300 text-rose-900"
@@ -464,7 +535,7 @@ export default function AdminPanelPage() {
               <div className="space-y-6">
                 <form
                   onSubmit={crearCliente}
-                  className="p-6 rounded-3xl bg-white border border-[#E5E2D9] grid sm:grid-cols-3 gap-3 items-center"
+                  className="p-5 rounded-xl bg-white border border-neutral-200 grid sm:grid-cols-3 gap-3 items-center"
                 >
                   <input
                     type="text"
@@ -499,7 +570,7 @@ export default function AdminPanelPage() {
                   {clientes.map((c) => (
                     <div
                       key={c.id}
-                      className="p-5 rounded-3xl bg-white border border-[#E5E2D9]"
+                      className="p-4 rounded-xl bg-white border border-neutral-200"
                     >
                       {editClienteId === c.id ? (
                         <div className="space-y-3">
@@ -566,10 +637,18 @@ export default function AdminPanelPage() {
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => iniciarEdicionCliente(c)}
-                              className="px-3.5 py-2 rounded-full border border-[#D8D4C8] bg-[#F5F3EE] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EAE6DC]"
+                              className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-neutral-50"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               Editar
+                            </button>
+                            <button
+                              onClick={() => generarInvitacionCliente(c)}
+                              disabled={invitando}
+                              className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-neutral-50 disabled:opacity-50"
+                            >
+                              <Link2 className="w-3.5 h-3.5" />
+                              Generar enlace de acceso
                             </button>
                             <button
                               onClick={() => toggleActivoCliente(c)}
@@ -604,13 +683,112 @@ export default function AdminPanelPage() {
               </div>
             )}
 
-            {/* 2. PUBLICACIONES (EDITAR TEXTO / BORRAR) */}
+            {/* 2. PUBLICACIONES (CREAR / EDITAR TEXTO / BORRAR) */}
             {tab === "publicaciones" && (
               <div className="grid gap-4">
+                <div className="flex justify-end">
+                  <button
+                    onClick={() => setShowNuevaPub((v) => !v)}
+                    className="px-3.5 py-2 rounded-lg bg-[var(--brand-primary)] text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90"
+                  >
+                    <Plus className="w-4 h-4 text-[var(--brand-secondary)]" />
+                    Nueva publicación
+                  </button>
+                </div>
+
+                {showNuevaPub && (
+                  <form
+                    onSubmit={crearPublicacion}
+                    className="p-4 rounded-xl bg-white border border-neutral-200 space-y-3"
+                  >
+                    <h3 className="font-bold text-sm">Nueva publicación</h3>
+                    <div className="grid sm:grid-cols-4 gap-3">
+                      <select
+                        value={nuevaPub.clienteId}
+                        onChange={(e) =>
+                          setNuevaPub({ ...nuevaPub, clienteId: e.target.value })
+                        }
+                        className="bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm"
+                        required
+                      >
+                        <option value="" disabled>
+                          Cliente…
+                        </option>
+                        {clientes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nombre}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Título"
+                        value={nuevaPub.titulo}
+                        onChange={(e) =>
+                          setNuevaPub({ ...nuevaPub, titulo: e.target.value })
+                        }
+                        className="bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm"
+                        required
+                      />
+                      <select
+                        value={nuevaPub.canal}
+                        onChange={(e) =>
+                          setNuevaPub({ ...nuevaPub, canal: e.target.value })
+                        }
+                        className="bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm"
+                      >
+                        <option>Instagram</option>
+                        <option>TikTok</option>
+                        <option>Meta Ads</option>
+                        <option>LinkedIn</option>
+                      </select>
+                      <input
+                        type="date"
+                        value={nuevaPub.fecha}
+                        onChange={(e) =>
+                          setNuevaPub({ ...nuevaPub, fecha: e.target.value })
+                        }
+                        className="bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm"
+                        required
+                      />
+                    </div>
+                    <textarea
+                      rows={3}
+                      placeholder="Copy de la publicación…"
+                      value={nuevaPub.copy}
+                      onChange={(e) =>
+                        setNuevaPub({ ...nuevaPub, copy: e.target.value })
+                      }
+                      className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm"
+                      required
+                    />
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-neutral-500">
+                        Se crea en estado “Por revisar”.
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowNuevaPub(false)}
+                          className="px-4 py-2 rounded-lg bg-neutral-100 text-xs font-semibold"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-lg bg-neutral-900 text-white text-xs font-semibold"
+                        >
+                          Crear publicación
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
                 {publicaciones.map((p) => (
                   <div
                     key={p.id}
-                    className="p-5 rounded-3xl bg-white border border-[#E5E2D9] space-y-3"
+                    className="p-4 rounded-xl bg-white border border-neutral-200 space-y-3"
                   >
                     {editPubId === p.id ? (
                       <div className="space-y-3">
@@ -711,7 +889,7 @@ export default function AdminPanelPage() {
               <div className="space-y-6">
                 <form
                   onSubmit={subirDocumento}
-                  className="p-6 rounded-3xl bg-white border border-[#E5E2D9] space-y-4"
+                  className="p-5 rounded-xl bg-white border border-neutral-200 space-y-4"
                 >
                   <h2 className="font-bold text-lg flex items-center gap-2">
                     <Upload className="w-5 h-5" />
@@ -792,7 +970,7 @@ export default function AdminPanelPage() {
                     documentos.map((d) => (
                       <div
                         key={d.id}
-                        className="p-4 rounded-2xl bg-white border border-[#E5E2D9] flex flex-wrap items-center justify-between gap-3"
+                        className="p-4 rounded-lg bg-white border border-neutral-200 flex flex-wrap items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-full bg-[#F5F3EE] flex items-center justify-center">
@@ -834,7 +1012,7 @@ export default function AdminPanelPage() {
             {tab === "textos" && (
               <form
                 onSubmit={guardarTextosWeb}
-                className="p-7 rounded-3xl bg-white border border-[#E5E2D9] space-y-4"
+                className="p-4 rounded-xl bg-white border border-neutral-200 space-y-4"
               >
                 <div className="flex items-center gap-2">
                   <Globe className="w-5 h-5" />
@@ -968,7 +1146,7 @@ export default function AdminPanelPage() {
                 {leads.map((lead) => (
                   <div
                     key={lead.id}
-                    className="p-5 rounded-3xl bg-white border border-[#E5E2D9] flex flex-wrap items-center justify-between gap-4"
+                    className="p-4 rounded-xl bg-white border border-neutral-200 flex flex-wrap items-center justify-between gap-4"
                   >
                     <div className="space-y-1">
                       <p className="font-bold text-base flex items-center gap-2">

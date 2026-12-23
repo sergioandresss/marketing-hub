@@ -35,10 +35,10 @@ export function trialVigente(trialEndsAt: Date | null): boolean {
   return trialEndsAt !== null && trialEndsAt.getTime() > Date.now();
 }
 
-/** Error tipado con el código HTTP que la ruta debe devolver (401 / 403). */
+/** Error tipado con el código HTTP que la ruta debe devolver (400 / 401 / 403). */
 export class AuthError extends Error {
-  status: 401 | 403;
-  constructor(status: 401 | 403, message: string) {
+  status: 400 | 401 | 403;
+  constructor(status: 400 | 401 | 403, message: string) {
     super(message);
     this.name = "AuthError";
     this.status = status;
@@ -246,4 +246,106 @@ export async function requireSuperadmin(): Promise<SessionContext> {
     throw new AuthError(403, "Ruta reservada al administrador de la plataforma.");
   }
   return ctx;
+}
+
+// --- Invitaciones de acceso ---
+
+/** Horas de validez de un enlace de invitación. */
+export const INVITATION_TTL_HOURS = 48;
+
+export type InvitationCreateInput = {
+  email: string;
+  role: UserRole; // OWNER o CLIENT
+  agencyId: string;
+  clienteId?: string | null;
+};
+
+/**
+ * Crea una invitación y devuelve el token en claro (para el enlace). En BD solo
+ * se guarda su hash. Caduca en INVITATION_TTL_HOURS horas.
+ */
+export async function createInvitation(
+  input: InvitationCreateInput
+): Promise<{ token: string; expiresAt: Date }> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + INVITATION_TTL_HOURS * 60 * 60 * 1000);
+
+  await prisma.invitationToken.create({
+    data: {
+      tokenHash: hashToken(token),
+      email: input.email.trim().toLowerCase(),
+      role: input.role,
+      agencyId: input.agencyId,
+      clienteId: input.clienteId ?? null,
+      expiresAt,
+    },
+  });
+
+  return { token, expiresAt };
+}
+
+/**
+ * Busca una invitación válida (existe, no usada, no vencida) por su token en
+ * claro. Devuelve null si no aplica.
+ */
+export async function findValidInvitation(token: string) {
+  if (!token) return null;
+  const inv = await prisma.invitationToken.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { agency: true, cliente: true },
+  });
+  if (!inv) return null;
+  if (inv.usedAt) return null;
+  if (inv.expiresAt.getTime() <= Date.now()) return null;
+  return inv;
+}
+
+/**
+ * Consume una invitación: crea el usuario con la contraseña elegida, marca el
+ * token como usado e inicia sesión. Todo en una transacción. Lanza AuthError
+ * si la invitación no es válida o el email ya existe.
+ */
+export async function acceptInvitation(
+  token: string,
+  nombre: string,
+  password: string
+): Promise<User> {
+  const inv = await findValidInvitation(token);
+  if (!inv) {
+    throw new AuthError(400, "La invitación no es válida o ya expiró.");
+  }
+
+  const yaExiste = await prisma.user.findUnique({
+    where: { email: inv.email },
+    select: { id: true },
+  });
+  if (yaExiste) {
+    throw new AuthError(
+      400,
+      "Ya existe una cuenta con este correo. Inicia sesión."
+    );
+  }
+
+  const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+
+  const user = await prisma.$transaction(async (tx) => {
+    const created = await tx.user.create({
+      data: {
+        email: inv.email,
+        nombre: nombre.trim() || inv.email,
+        passwordHash,
+        role: inv.role,
+        agencyId: inv.agencyId,
+        clienteId: inv.role === "CLIENT" ? inv.clienteId : null,
+      },
+    });
+    await tx.invitationToken.update({
+      where: { id: inv.id },
+      data: { usedAt: new Date() },
+    });
+    return created;
+  });
+
+  await createSession(user.id);
+  return user;
 }

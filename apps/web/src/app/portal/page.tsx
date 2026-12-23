@@ -215,12 +215,12 @@ export default function PortalClientesPage() {
         Portal Privado de Clientes · Revisa y aprueba tus piezas
       </div>
 
-      <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-[#E5E2D9] sticky top-0 z-20">
+      <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-neutral-200 sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <Link
               href="/"
-              className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-[#E5E2D9] inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
+              className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-neutral-200 inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Inicio
@@ -269,7 +269,7 @@ export default function PortalClientesPage() {
       <main className="max-w-6xl mx-auto px-5 py-8 space-y-6">
         {aviso && (
           <div
-            className={`px-4 py-3 rounded-2xl border text-sm font-medium flex items-center justify-between ${
+            className={`px-4 py-3 rounded-lg border text-sm font-medium flex items-center justify-between ${
               aviso.tipo === "ok"
                 ? "bg-[#D7FF2F]/40 border-[#111111]/20 text-[#111111]"
                 : "bg-rose-100 border-rose-300 text-rose-900"
@@ -285,7 +285,7 @@ export default function PortalClientesPage() {
         {showNuevaPub && (
           <form
             onSubmit={crearPublicacion}
-            className="p-6 rounded-3xl bg-white border border-[#111111]/20 shadow-sm space-y-4"
+            className="p-5 rounded-xl bg-white border border-neutral-200 space-y-4"
           >
             <h3 className="font-bold text-base">Agregar publicación para revisar</h3>
             <div className="grid sm:grid-cols-4 gap-3">
@@ -378,13 +378,13 @@ export default function PortalClientesPage() {
             {[0, 1].map((i) => (
               <div
                 key={i}
-                className="h-56 rounded-3xl bg-white border border-[#E5E2D9] animate-pulse"
+                className="h-56 rounded-xl bg-white border border-neutral-200 animate-pulse"
               />
             ))}
           </div>
         ) : publicacionesFiltradas.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-[#D8D4C8] bg-white/60 px-6 py-14 text-center">
-            <div className="w-12 h-12 rounded-full bg-[#F5F3EE] border border-[#E5E2D9] flex items-center justify-center mx-auto mb-3">
+          <div className="rounded-xl border border-dashed border-[#D8D4C8] bg-white/60 px-6 py-14 text-center">
+            <div className="w-12 h-12 rounded-full bg-[#F5F3EE] border border-neutral-200 flex items-center justify-center mx-auto mb-3">
               <ImageIcon className="w-5 h-5 text-[#777]" />
             </div>
             <h3 className="text-base font-bold">Aún no hay piezas para revisar</h3>
@@ -401,7 +401,7 @@ export default function PortalClientesPage() {
               return (
                 <div
                   key={pub.id}
-                  className="p-6 rounded-3xl bg-white border border-[#E5E2D9] shadow-sm flex flex-col justify-between gap-4"
+                  className="p-4 rounded-xl bg-white border border-neutral-200 flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
@@ -422,7 +422,7 @@ export default function PortalClientesPage() {
 
                     {/* BLOQUE MULTIMEDIA DE VISTA PREVIA */}
                     {pub.mediaUrl ? (
-                      <div className="relative rounded-2xl overflow-hidden border border-[#E5E2D9] bg-[#F5F3EE]">
+                      <div className="relative rounded-lg overflow-hidden border border-neutral-200 bg-[#F5F3EE]">
                         <img
                           src={pub.mediaUrl}
                           alt={pub.titulo}
@@ -438,18 +438,18 @@ export default function PortalClientesPage() {
                         </a>
                       </div>
                     ) : (
-                      <div className="h-32 rounded-2xl border border-dashed border-[#D8D4C8] bg-[#F5F3EE] flex flex-col items-center justify-center text-xs text-[#666] gap-1">
+                      <div className="h-32 rounded-lg border border-dashed border-[#D8D4C8] bg-[#F5F3EE] flex flex-col items-center justify-center text-xs text-[#666] gap-1">
                         <ImageIcon className="w-5 h-5" />
                         <span>Sin archivo multimedia adjunto</span>
                       </div>
                     )}
 
-                    <p className="text-sm text-[#222] bg-[#F5F3EE] p-4 rounded-2xl border border-[#E8E4DA]">
+                    <p className="text-sm text-[#222] bg-[#F5F3EE] p-4 rounded-lg border border-[#E8E4DA]">
                       {pub.copy}
                     </p>
 
                     {pub.comentario && (
-                      <div className="text-xs bg-[#FAF8F4] px-3.5 py-2.5 rounded-xl border border-[#E5E2D9] text-[#333]">
+                      <div className="text-xs bg-[#FAF8F4] px-3.5 py-2.5 rounded-xl border border-neutral-200 text-[#333]">
                         <strong>Último comentario:</strong> {pub.comentario}
                       </div>
                     )}

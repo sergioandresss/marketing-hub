@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Ban,
   CalendarClock,
+  Link2,
   LogOut,
   Palette,
   PlayCircle,
@@ -92,6 +93,31 @@ export default function SuperadminPage() {
   );
   const [nuevaAgencia, setNuevaAgencia] = useState({ nombre: "", plan: "" });
   const [trabajando, setTrabajando] = useState<string | null>(null);
+  const [invitando, setInvitando] = useState<string | null>(null);
+
+  async function generarInvitacionOwner(a: Agency) {
+    const email = prompt(
+      `Correo del dueño (OWNER) que administrará la agencia "${a.nombre}":`
+    );
+    if (!email) return;
+    setInvitando(a.id);
+    try {
+      const res = await fetch("/api/invitations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, role: "OWNER", agencyId: a.id }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notificar("error", json.error || "No se pudo generar el enlace.");
+        return;
+      }
+      await navigator.clipboard.writeText(json.url).catch(() => {});
+      notificar("ok", "Enlace de acceso copiado (válido 48 h): " + json.url);
+    } finally {
+      setInvitando(null);
+    }
+  }
   // Edición de branding: agencia abierta + borrador de sus campos.
   const [brandingAbierto, setBrandingAbierto] = useState<string | null>(null);
   const [brandingDraft, setBrandingDraft] = useState<BrandingDraft>({
@@ -211,7 +237,7 @@ export default function SuperadminPage() {
   if (estado === "denegado") {
     return (
       <div className="min-h-screen bg-[#F5F3EE] text-[#111111] flex items-center justify-center p-5">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-[#E5E2D9] p-8 shadow-sm space-y-4 text-center">
+        <div className="w-full max-w-md bg-white rounded-xl border border-neutral-200 p-6 space-y-4 text-center">
           <div className="w-11 h-11 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center mx-auto">
             <Ban className="w-5 h-5" />
           </div>
@@ -236,12 +262,12 @@ export default function SuperadminPage() {
         Consola de Plataforma · Control de Agencias (Super Admin)
       </div>
 
-      <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-[#E5E2D9] sticky top-0 z-20">
+      <header className="bg-[#F5F3EE]/90 backdrop-blur border-b border-neutral-200 sticky top-0 z-20">
         <div className="max-w-6xl mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-[#E5E2D9] inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
+              className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-neutral-200 inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Inicio
@@ -253,7 +279,7 @@ export default function SuperadminPage() {
           </div>
           <button
             onClick={cerrarSesion}
-            className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-[#E5E2D9] inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
+            className="text-xs font-semibold px-3 py-1.5 rounded-full bg-white border border-neutral-200 inline-flex items-center gap-1 hover:bg-[#EAE6DC]"
           >
             <LogOut className="w-3.5 h-3.5" />
             Cerrar sesión
@@ -264,7 +290,7 @@ export default function SuperadminPage() {
       <main className="max-w-6xl mx-auto px-5 py-8 space-y-6">
         {aviso && (
           <div
-            className={`px-4 py-3 rounded-2xl border text-sm font-medium flex items-center justify-between ${
+            className={`px-4 py-3 rounded-lg border text-sm font-medium flex items-center justify-between ${
               aviso.tipo === "ok"
                 ? "bg-[#D7FF2F]/40 border-[#111111]/20 text-[#111111]"
                 : "bg-rose-100 border-rose-300 text-rose-900"
@@ -280,7 +306,7 @@ export default function SuperadminPage() {
         {/* Crear agencia */}
         <form
           onSubmit={crearAgencia}
-          className="p-6 rounded-3xl bg-white border border-[#E5E2D9] grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-center"
+          className="p-5 rounded-xl bg-white border border-neutral-200 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-center"
         >
           <input
             type="text"
@@ -317,7 +343,7 @@ export default function SuperadminPage() {
             return (
               <div
                 key={a.id}
-                className="p-5 rounded-3xl bg-white border border-[#E5E2D9] space-y-4"
+                className="p-4 rounded-xl bg-white border border-neutral-200 space-y-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
@@ -329,7 +355,7 @@ export default function SuperadminPage() {
                         {STATUS_LABEL[a.status]}
                       </span>
                       {a.plan && (
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F5F3EE] border border-[#E5E2D9]">
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F5F3EE] border border-neutral-200">
                           {a.plan}
                         </span>
                       )}
@@ -416,10 +442,18 @@ export default function SuperadminPage() {
                   <button
                     disabled={busy}
                     onClick={() => abrirBranding(a)}
-                    className="px-3.5 py-2 rounded-full bg-white border border-[#D8D4C8] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-lg bg-white border border-neutral-200 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 hover:bg-neutral-50"
                   >
                     <Palette className="w-4 h-4" />
                     Branding
+                  </button>
+                  <button
+                    disabled={invitando === a.id}
+                    onClick={() => generarInvitacionOwner(a)}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-neutral-200 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 hover:bg-neutral-50"
+                  >
+                    <Link2 className="w-4 h-4" />
+                    Generar enlace de acceso
                   </button>
                 </div>
 
