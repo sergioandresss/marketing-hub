@@ -81,6 +81,15 @@ type ConfigSitio = {
 
 type AdminTab = "clientes" | "publicaciones" | "documentos" | "textos" | "leads";
 
+/** Normaliza una fecha (ISO o YYYY-MM-DD) al formato YYYY-MM-DD del input date. */
+function toDateInput(fecha: string): string {
+  if (!fecha) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return fecha;
+  const d = new Date(fecha);
+  if (isNaN(d.getTime())) return "";
+  return d.toISOString().slice(0, 10);
+}
+
 export default function AdminPanelPage() {
   const sesion = useSesion("/admin");
   const [bloqueo, setBloqueo] = useState<string | null>(null);
@@ -108,6 +117,10 @@ export default function AdminPanelPage() {
 
   // Nuevo cliente
   const [nuevoCliente, setNuevoCliente] = useState({ nombre: "", rubro: "" });
+
+  // Editar cliente
+  const [editClienteId, setEditClienteId] = useState<string | null>(null);
+  const [editClienteData, setEditClienteData] = useState({ nombre: "", rubro: "" });
 
   // Editar publicación
   const [editPubId, setEditPubId] = useState<string | null>(null);
@@ -160,6 +173,26 @@ export default function AdminPanelPage() {
     setAviso({ tipo, texto });
   }
 
+  /**
+   * Maneja respuestas de auth en acciones de escritura:
+   * - 401: la sesión expiró o fue revocada -> volver al login.
+   * - 403: agencia pausada/vencida o sin permiso -> pantalla de bloqueo.
+   * Devuelve true si la respuesta requirió intervención (la acción debe cortar).
+   */
+  function manejarAuth(res: Response): boolean {
+    if (res.status === 401) {
+      window.location.assign("/login?next=/admin");
+      return true;
+    }
+    if (res.status === 403) {
+      setBloqueo(
+        "Tu sesión no tiene permiso o el acceso de la agencia está pausado."
+      );
+      return true;
+    }
+    return false;
+  }
+
   // --- CLIENTES (CREAR, PAUSAR POR PAGO, ELIMINAR) ---
   async function crearCliente(e: React.FormEvent) {
     e.preventDefault();
@@ -194,8 +227,35 @@ export default function AdminPanelPage() {
     if (!confirm(`¿Eliminar a "${c.nombre}" y todas sus publicaciones/documentos?`))
       return;
     const res = await fetch(`/api/clients/${c.id}`, { method: "DELETE" });
+    if (manejarAuth(res)) return;
     if (!res.ok) return notificar("error", "No se pudo eliminar el cliente.");
     notificar("ok", `Cliente "${c.nombre}" eliminado.`);
+    await cargarTodo();
+  }
+
+  function iniciarEdicionCliente(c: Cliente) {
+    setEditClienteId(c.id);
+    setEditClienteData({ nombre: c.nombre, rubro: c.rubro });
+  }
+
+  async function guardarEdicionCliente(id: string) {
+    const nombre = editClienteData.nombre.trim();
+    const rubro = editClienteData.rubro.trim();
+    if (!nombre || !rubro) {
+      return notificar("error", "Nombre y rubro son obligatorios.");
+    }
+    const res = await fetch(`/api/clients/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nombre, rubro }),
+    });
+    if (manejarAuth(res)) return;
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      return notificar("error", json.error || "No se pudo editar el cliente.");
+    }
+    setEditClienteId(null);
+    notificar("ok", "Cliente actualizado.");
     await cargarTodo();
   }
 
@@ -205,7 +265,8 @@ export default function AdminPanelPage() {
     setEditPubData({
       titulo: p.titulo,
       copy: p.copy,
-      fecha: p.fecha,
+      // El <input type="date"> requiere YYYY-MM-DD; la fecha llega como ISO.
+      fecha: toDateInput(p.fecha),
       canal: p.canal,
       mediaUrl: p.mediaUrl,
     });
@@ -271,26 +332,47 @@ export default function AdminPanelPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(config),
     });
-    if (!res.ok) return notificar("error", "No se pudieron guardar los textos.");
+    if (manejarAuth(res)) return;
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      return notificar("error", json.error || "No se pudieron guardar los textos.");
+    }
     notificar("ok", "¡Textos de la página web actualizados en vivo!");
   }
 
   // --- LEADS (CAMBIAR ESTADO, ELIMINAR) ---
   async function cambiarEstadoLead(id: string, estado: string) {
+    // Actualización optimista del estado local para feedback inmediato.
+    const previos = leads;
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, estado } : l)));
+
     const res = await fetch(`/api/leads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ estado }),
     });
-    if (res.ok) await cargarTodo();
+    if (manejarAuth(res)) return;
+    if (!res.ok) {
+      setLeads(previos); // revertir si falló
+      const json = await res.json().catch(() => ({}));
+      return notificar("error", json.error || "No se pudo cambiar el estado.");
+    }
+    notificar("ok", "Estado del prospecto actualizado.");
   }
 
   async function eliminarLead(id: string) {
+    const lead = leads.find((l) => l.id === id);
+    if (!confirm(`¿Eliminar el prospecto "${lead?.nombre ?? id}"?`)) return;
+
     const res = await fetch(`/api/leads/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      notificar("ok", "Prospecto eliminado.");
-      await cargarTodo();
+    if (manejarAuth(res)) return;
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      return notificar("error", json.error || "No se pudo eliminar el prospecto.");
     }
+    // Actualiza el estado local inmediatamente tras el 200.
+    setLeads((prev) => prev.filter((l) => l.id !== id));
+    notificar("ok", "Prospecto eliminado.");
   }
 
   // Bloqueo por suscripción: desde /api/auth/me o desde /api/hub (403).
@@ -417,50 +499,105 @@ export default function AdminPanelPage() {
                   {clientes.map((c) => (
                     <div
                       key={c.id}
-                      className="p-5 rounded-3xl bg-white border border-[#E5E2D9] flex flex-wrap items-center justify-between gap-4"
+                      className="p-5 rounded-3xl bg-white border border-[#E5E2D9]"
                     >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-base">{c.nombre}</h3>
-                          <span
-                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                              c.activo
-                                ? "bg-[#D7FF2F] text-[#111]"
-                                : "bg-rose-100 text-rose-800"
-                            }`}
-                          >
-                            {c.activo ? "Activo (al día)" : "Pausado por pago"}
-                          </span>
+                      {editClienteId === c.id ? (
+                        <div className="space-y-3">
+                          <div className="grid sm:grid-cols-2 gap-3">
+                            <input
+                              type="text"
+                              value={editClienteData.nombre}
+                              onChange={(e) =>
+                                setEditClienteData({
+                                  ...editClienteData,
+                                  nombre: e.target.value,
+                                })
+                              }
+                              placeholder="Nombre del cliente o marca"
+                              className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                            />
+                            <input
+                              type="text"
+                              value={editClienteData.rubro}
+                              onChange={(e) =>
+                                setEditClienteData({
+                                  ...editClienteData,
+                                  rubro: e.target.value,
+                                })
+                              }
+                              placeholder="Rubro"
+                              className="bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3.5 py-2.5 text-sm"
+                            />
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              onClick={() => setEditClienteId(null)}
+                              className="px-4 py-2 rounded-full bg-[#EFECE4] text-xs font-semibold"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              onClick={() => guardarEdicionCliente(c.id)}
+                              className="px-4 py-2 rounded-full bg-[#111111] text-white text-xs font-semibold inline-flex items-center gap-1"
+                            >
+                              <Check className="w-3.5 h-3.5 text-[#D7FF2F]" />
+                              Guardar cambios
+                            </button>
+                          </div>
                         </div>
-                        <p className="text-xs text-[#555]">{c.rubro}</p>
-                      </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-bold text-base">{c.nombre}</h3>
+                              <span
+                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                                  c.activo
+                                    ? "bg-[#D7FF2F] text-[#111]"
+                                    : "bg-rose-100 text-rose-800"
+                                }`}
+                              >
+                                {c.activo ? "Activo (al día)" : "Pausado por pago"}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#555]">{c.rubro}</p>
+                          </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => toggleActivoCliente(c)}
-                          className="px-3.5 py-2 rounded-full border border-[#D8D4C8] bg-[#F5F3EE] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EAE6DC]"
-                        >
-                          {c.activo ? (
-                            <>
-                              <PauseCircle className="w-4 h-4 text-rose-700" />
-                              Pausar por impago
-                            </>
-                          ) : (
-                            <>
-                              <PlayCircle className="w-4 h-4 text-emerald-700" />
-                              Reactivar cliente
-                            </>
-                          )}
-                        </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => iniciarEdicionCliente(c)}
+                              className="px-3.5 py-2 rounded-full border border-[#D8D4C8] bg-[#F5F3EE] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EAE6DC]"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              Editar
+                            </button>
+                            <button
+                              onClick={() => toggleActivoCliente(c)}
+                              className="px-3.5 py-2 rounded-full border border-[#D8D4C8] bg-[#F5F3EE] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EAE6DC]"
+                            >
+                              {c.activo ? (
+                                <>
+                                  <PauseCircle className="w-4 h-4 text-rose-700" />
+                                  Pausar por impago
+                                </>
+                              ) : (
+                                <>
+                                  <PlayCircle className="w-4 h-4 text-emerald-700" />
+                                  Reactivar cliente
+                                </>
+                              )}
+                            </button>
 
-                        <button
-                          onClick={() => eliminarCliente(c)}
-                          className="px-3.5 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold inline-flex items-center gap-1 hover:bg-rose-100"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Eliminar
-                        </button>
-                      </div>
+                            <button
+                              onClick={() => eliminarCliente(c)}
+                              className="px-3.5 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold inline-flex items-center gap-1 hover:bg-rose-100"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Eliminar
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

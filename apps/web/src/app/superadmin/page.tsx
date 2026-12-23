@@ -52,6 +52,18 @@ const STATUS_LABEL: Record<AgencyStatus, string> = {
   EXPIRED: "Vencida",
 };
 
+/** Acepta cadena vacía (sin logo) o una URL http(s) bien formada. */
+function logoUrlValida(valor: string): boolean {
+  const v = valor.trim();
+  if (v === "") return true;
+  try {
+    const u = new URL(v);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function fmtFecha(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -104,6 +116,13 @@ export default function SuperadminPage() {
   }
 
   async function guardarBranding(id: string) {
+    if (!logoUrlValida(brandingDraft.logoUrl)) {
+      notificar(
+        "error",
+        "La URL del logo no es válida. Déjala vacía o usa una dirección que empiece con http:// o https://"
+      );
+      return;
+    }
     await accion(
       id,
       { action: "update", ...brandingDraft },
@@ -440,6 +459,11 @@ export default function SuperadminPage() {
                           }
                           className="w-full mt-1 bg-[#F5F3EE] border border-[#DCD7CA] rounded-xl px-3 py-2 text-sm font-normal"
                         />
+                        {!logoUrlValida(brandingDraft.logoUrl) && (
+                          <span className="block text-[11px] text-rose-700 font-medium">
+                            Debe estar vacía o empezar con http:// o https://
+                          </span>
+                        )}
                       </label>
                       <label className="text-xs font-semibold text-[#555] space-y-1">
                         Color primario
@@ -506,7 +530,7 @@ export default function SuperadminPage() {
                         Cancelar
                       </button>
                       <button
-                        disabled={busy}
+                        disabled={busy || !logoUrlValida(brandingDraft.logoUrl)}
                         onClick={() => guardarBranding(a.id)}
                         className="px-4 py-2 rounded-full bg-[#111111] text-white text-xs font-semibold disabled:opacity-50"
                       >

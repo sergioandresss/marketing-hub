@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveSuperadmin } from "@/lib/apiAuth";
 import {
   TRIAL_DEFAULT_DAYS,
+  currentSessionTokenHash,
   revokeAllSessionsForAgency,
   trialEndFromNow,
 } from "@/lib/auth";
@@ -100,9 +101,13 @@ export async function PATCH(
       data.trialEndsAt = new Date(base + days * DAY_MS);
       break;
     }
-    case "revokeSessions":
-      revokedSessions = await revokeAllSessionsForAgency(id);
+    case "revokeSessions": {
+      // Excluye la sesión del SUPERADMIN que ejecuta la acción para no cerrar
+      // ni pisar su propia sesión (relevante si comparte agencia con el target).
+      const propia = await currentSessionTokenHash();
+      revokedSessions = await revokeAllSessionsForAgency(id, propia);
       break;
+    }
     case "update": {
       if (body?.nombre !== undefined) data.nombre = String(body.nombre).trim();
       if (body?.plan !== undefined)

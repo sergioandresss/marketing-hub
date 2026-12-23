@@ -89,6 +89,50 @@ async function seedCuentasDeMiPropiedad() {
     },
   });
 
+  // Publicaciones de ejemplo para el cliente del portal, de modo que la vista
+  // /portal del usuario CLIENT no aparezca vacía. Idempotente (ids fijos).
+  const pubsDemo = [
+    {
+      id: "pub-demo-portal-1",
+      titulo: "Reel de bienvenida",
+      canal: "Instagram",
+      formato: "Reel",
+      copy: "Presentamos la nueva campaña de temporada. ¿Aprobamos este corte?",
+      estado: "POR_REVISAR" as const,
+      fecha: new Date("2026-12-23"),
+    },
+    {
+      id: "pub-demo-portal-2",
+      titulo: "Carrusel de producto",
+      canal: "Instagram",
+      formato: "Carrusel",
+      copy: "Tres piezas destacando beneficios. Desliza para revisar el orden.",
+      estado: "CAMBIOS" as const,
+      comentario: "Cambiemos la portada por la foto con mejor luz.",
+      fecha: new Date("2026-12-24"),
+    },
+  ];
+
+  for (const p of pubsDemo) {
+    await prisma.publicacion.upsert({
+      where: { id: p.id },
+      update: {},
+      create: {
+        id: p.id,
+        agencyId: agency.id,
+        clienteId: DEMO_CLIENTE_ID,
+        titulo: p.titulo,
+        canal: p.canal,
+        formato: p.formato,
+        mediaUrl: "",
+        copy: p.copy,
+        fecha: p.fecha,
+        estado: p.estado,
+        comentario: p.comentario ?? "",
+      },
+    });
+  }
+
   for (const cuenta of CUENTAS) {
     const email = leerCredencial(cuenta.emailVar).toLowerCase();
     const password = leerCredencial(cuenta.passVar);

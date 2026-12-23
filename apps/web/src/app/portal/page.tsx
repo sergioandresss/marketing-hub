@@ -42,18 +42,34 @@ type Publicacion = {
   comentario: string;
 };
 
-const ESTADO_INFO: Record<string, { label: string; style: string }> = {
+type EstadoBadge = {
+  label: string;
+  className: string;
+  inlineStyle?: React.CSSProperties;
+};
+
+// Los badges que son acento de marca usan var(--brand-secondary) /
+// var(--brand-primary) por estilo inline; el de CAMBIOS mantiene su rojo.
+const ESTADO_INFO: Record<string, EstadoBadge> = {
   POR_REVISAR: {
     label: "Por revisar",
-    style: "bg-[#D7FF2F] text-[#111111] border-[#111111]/15",
+    className: "border-[#111111]/15",
+    inlineStyle: {
+      backgroundColor: "var(--brand-secondary)",
+      color: "var(--brand-primary)",
+    },
   },
   CAMBIOS: {
     label: "Con cambios",
-    style: "bg-[#FFE4E6] text-[#9F1239] border-[#FDA4AF]",
+    className: "bg-[#FFE4E6] text-[#9F1239] border-[#FDA4AF]",
   },
   APROBADO: {
     label: "Aprobado",
-    style: "bg-[#111111] text-[#D7FF2F] border-[#111111]",
+    className: "border-transparent",
+    inlineStyle: {
+      backgroundColor: "var(--brand-primary)",
+      color: "var(--brand-secondary)",
+    },
   },
 };
 
@@ -65,6 +81,7 @@ export default function PortalClientesPage() {
   const [publicaciones, setPublicaciones] = useState<Publicacion[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedClienteId, setSelectedClienteId] = useState<string>("ALL");
+  const [selectedEstado, setSelectedEstado] = useState<string>("ALL");
   const [draftComentarios, setDraftComentarios] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(
     null
@@ -82,6 +99,7 @@ export default function PortalClientesPage() {
   });
 
   async function cargarDatos() {
+    setLoading(true);
     try {
       const res = await fetch("/api/hub", { cache: "no-store" });
       if (res.status === 403) {
@@ -112,9 +130,13 @@ export default function PortalClientesPage() {
   }, [sesion.fase]);
 
   const publicacionesFiltradas = useMemo(() => {
-    if (selectedClienteId === "ALL") return publicaciones;
-    return publicaciones.filter((p) => p.clienteId === selectedClienteId);
-  }, [publicaciones, selectedClienteId]);
+    return publicaciones.filter((p) => {
+      const okCliente =
+        selectedClienteId === "ALL" || p.clienteId === selectedClienteId;
+      const okEstado = selectedEstado === "ALL" || p.estado === selectedEstado;
+      return okCliente && okEstado;
+    });
+  }, [publicaciones, selectedClienteId, selectedEstado]);
 
   async function revisarPublicacion(
     id: string,
@@ -122,6 +144,14 @@ export default function PortalClientesPage() {
   ) {
     setAviso(null);
     const comentario = draftComentarios[id] ?? "";
+    // Validación en frontend: pedir cambios exige un comentario (evita el 400).
+    if (action === "REQUEST_CHANGES" && comentario.trim().length < 3) {
+      setAviso({
+        tipo: "error",
+        texto: "Escribe un comentario explicando qué cambios necesitas.",
+      });
+      return;
+    }
     const res = await fetch(`/api/pieces/${id}/review`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -210,6 +240,17 @@ export default function PortalClientesPage() {
                   {c.nombre}
                 </option>
               ))}
+            </select>
+
+            <select
+              value={selectedEstado}
+              onChange={(e) => setSelectedEstado(e.target.value)}
+              className="bg-white border border-[#D8D4C8] rounded-full px-4 py-2 text-sm font-medium"
+            >
+              <option value="ALL">Todos los estados</option>
+              <option value="POR_REVISAR">Por revisar</option>
+              <option value="CAMBIOS">Con cambios</option>
+              <option value="APROBADO">Aprobado</option>
             </select>
 
             <button
@@ -333,7 +374,26 @@ export default function PortalClientesPage() {
         )}
 
         {loading ? (
-          <p className="text-sm text-[#555]">Cargando publicaciones...</p>
+          <div className="grid md:grid-cols-2 gap-6" aria-busy="true">
+            {[0, 1].map((i) => (
+              <div
+                key={i}
+                className="h-56 rounded-3xl bg-white border border-[#E5E2D9] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : publicacionesFiltradas.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-[#D8D4C8] bg-white/60 px-6 py-14 text-center">
+            <div className="w-12 h-12 rounded-full bg-[#F5F3EE] border border-[#E5E2D9] flex items-center justify-center mx-auto mb-3">
+              <ImageIcon className="w-5 h-5 text-[#777]" />
+            </div>
+            <h3 className="text-base font-bold">Aún no hay piezas para revisar</h3>
+            <p className="text-sm text-[#555] mt-1">
+              Cuando la agencia cargue publicaciones, aparecerán aquí para que las
+              apruebes o solicites cambios. También puedes crear una con “Nueva
+              publicación”.
+            </p>
+          </div>
         ) : (
           <div className="grid md:grid-cols-2 gap-6">
             {publicacionesFiltradas.map((pub) => {
@@ -353,7 +413,8 @@ export default function PortalClientesPage() {
                         <p className="text-xs text-[#666]">Fecha: {pub.fecha}</p>
                       </div>
                       <span
-                        className={`text-xs font-semibold px-3 py-1 rounded-full border ${badge.style}`}
+                        className={`text-xs font-semibold px-3 py-1 rounded-full border ${badge.className}`}
+                        style={badge.inlineStyle}
                       >
                         {badge.label}
                       </span>

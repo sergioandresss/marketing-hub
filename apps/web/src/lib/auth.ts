@@ -122,12 +122,30 @@ export async function revokeAllSessionsForUser(userId: string): Promise<number> 
   return res.count;
 }
 
-/** Revoca todas las sesiones de todos los usuarios de una agencia. */
+/**
+ * Devuelve el hash del token de la sesión actual (según la cookie), o null si
+ * no hay cookie. Útil para excluir la sesión propia al revocar en lote.
+ */
+export async function currentSessionTokenHash(): Promise<string | null> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  return token ? hashToken(token) : null;
+}
+
+/**
+ * Revoca todas las sesiones de todos los usuarios de una agencia.
+ * Si se pasa `exceptTokenHash`, esa sesión se conserva (p. ej. la del
+ * SUPERADMIN que ejecuta la acción, para no cerrarse a sí mismo).
+ */
 export async function revokeAllSessionsForAgency(
-  agencyId: string
+  agencyId: string,
+  exceptTokenHash?: string | null
 ): Promise<number> {
   const res = await prisma.session.deleteMany({
-    where: { user: { agencyId } },
+    where: {
+      user: { agencyId },
+      ...(exceptTokenHash ? { tokenHash: { not: exceptTokenHash } } : {}),
+    },
   });
   return res.count;
 }
